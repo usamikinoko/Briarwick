@@ -52,12 +52,28 @@ $duration-base: 220ms;
   }
 }
 
+// 切换页面时内容轻微上浮，让「换了一屏」有交代，又不至于拖慢操作
+@keyframes bw-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .bw-bar-in {
   animation: bw-bar-in $duration-base $ease-out-expo both;
 }
 
 .bw-bar-in-up {
   animation: bw-bar-in-up $duration-base $ease-out-expo both;
+}
+
+.bw-page-in {
+  animation: bw-page-in $duration-quick $ease-out-expo both;
 }
 
 .bw-menu-pop {
@@ -74,6 +90,7 @@ $duration-base: 220ms;
 @media (prefers-reduced-motion: reduce) {
   .bw-bar-in,
   .bw-bar-in-up,
+  .bw-page-in,
   .bw-menu-pop[data-state='open'],
   .bw-menu-pop[data-state='closed'] {
     animation: none;

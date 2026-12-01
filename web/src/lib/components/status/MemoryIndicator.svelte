@@ -5,10 +5,12 @@
 </script>
 
 <div class="flex items-center gap-1.5" title="应用当前内存占用">
-  <MemoryStick class="size-3 text-muted-foreground/70" strokeWidth={1.9} />
-  <span class="font-mono text-[11px] leading-none tabular-nums tracking-tight">
-    <span class="text-muted-foreground/80">Mem</span>
-    <span class="ml-1 text-foreground/75">{formatMegabytes(memoryMeter.bytes)}</span>
-    <span class="ml-1 text-muted-foreground/80">MB</span>
+  <MemoryStick class="size-[13px] text-muted-foreground/80" strokeWidth={1.9} />
+  <span class="text-[11.5px] leading-none">
+    <span class="text-muted-foreground">Mem</span>
+    <span class="ml-1 font-mono font-medium tabular-nums text-foreground/85">
+      {formatMegabytes(memoryMeter.bytes)}
+    </span>
+    <span class="ml-0.5 text-muted-foreground">MB</span>
   </span>
 </div>

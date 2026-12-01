@@ -12,7 +12,7 @@
   <DropdownMenuPrimitive.Content
     {sideOffset}
     class={cn(
-      'bw-menu-pop z-overlay w-fit overflow-hidden rounded-lg border border-line bg-popover p-1 text-popover-foreground shadow-lg shadow-black/50 outline-none',
+      'bw-menu-pop z-overlay w-fit overflow-hidden rounded-lg border border-line bg-popover p-1 text-popover-foreground shadow-lg shadow-black/[0.12] outline-none',
       className
     )}
     {...rest}

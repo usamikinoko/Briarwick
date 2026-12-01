@@ -14,7 +14,7 @@
 
 <div class="flex self-stretch items-stretch">
   <WindowControlButton label="隐藏窗口" onclick={minimize}>
-    <Minus class="size-3.5" strokeWidth={2} />
+    <Minus class="size-[13px]" strokeWidth={2} />
   </WindowControlButton>
 
   <WindowControlButton
@@ -22,13 +22,13 @@
     onclick={toggleFullscreen}
   >
     {#if windowState.fullscreen}
-      <Minimize2 class="size-3.5" strokeWidth={2} />
+      <Minimize2 class="size-[12px]" strokeWidth={2} />
     {:else}
-      <Maximize2 class="size-3.5" strokeWidth={2} />
+      <Maximize2 class="size-[12px]" strokeWidth={2} />
     {/if}
   </WindowControlButton>
 
   <WindowControlButton label="关闭窗口" variant="close" onclick={close}>
-    <X class="size-3.5" strokeWidth={2} />
+    <X class="size-[14px]" strokeWidth={2} />
   </WindowControlButton>
 </div>
