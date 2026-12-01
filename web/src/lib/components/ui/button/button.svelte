@@ -20,8 +20,13 @@
     tooltip?: string | TooltipOptions
     children?: Snippet
   } = $props()
+
+  /** 只有图标的按钮没有可读名称，气泡文案正好可以充当它。 */
+  const label = $derived(
+    rest['aria-label'] ?? (typeof tooltip === 'string' ? tooltip : tooltip?.label)
+  )
 </script>
 
-<button {type} class={cn(buttonVariants({ variant, size }), className)} use:tip={tooltip} {...rest}>
+<button {type} class={cn(buttonVariants({ variant, size }), className)} use:tip={tooltip} {...rest} aria-label={label}>
   {@render children?.()}
 </button>
