@@ -55,7 +55,10 @@ function flash(message: string): void {
   }, NOTICE_MS)
 }
 
-function failureText(code: LibraryErrorCode): string {
+function failureText(code: LibraryErrorCode, detail?: string): string {
+  // 剪贴板被别的程序占着时系统会拒绝写入，这类失败重试一次通常就好
+  if (detail === 'clipboard') return '剪贴板正被其他程序占用，请稍后再试'
+
   switch (code) {
     case 'no-root':
       return '还没有设置图像资源目录'
@@ -371,7 +374,7 @@ export async function refresh(): Promise<void> {
 
 function applyOutcome(outcome: LibraryOutcome, success: string): boolean {
   if (!outcome.ok) {
-    flash(failureText(outcome.code))
+    flash(failureText(outcome.code, outcome.detail))
     return false
   }
 
@@ -390,7 +393,7 @@ async function perform<T extends LibraryActionResult>(
   busy = true
   try {
     const result = await run()
-    if (!result.ok) flash(failureText(result.code))
+    if (!result.ok) flash(failureText(result.code, result.detail))
     return result
   } catch {
     flash(failureText('failed'))
@@ -408,7 +411,7 @@ export async function createFolderIn(dir: string, name: string): Promise<string 
   try {
     const outcome = await bridge.library.createFolder(dir, name)
     if (!outcome.ok) {
-      flash(failureText(outcome.code))
+      flash(failureText(outcome.code, outcome.detail))
       return null
     }
 

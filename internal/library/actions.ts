@@ -302,22 +302,95 @@ const IMAGE_MIMES: Record<string, string> = {
   '.avif': 'image/avif'
 }
 
+/** 已经是 PNG 的走原样，其余格式先转码：Windows 剪贴板对 webp / avif 支持并不普遍。 */
+const NATIVE_MIME = 'image/png'
+
+type Sharp = typeof import('sharp')['default']
+
+let sharpModule: Promise<Sharp> | null = null
+
+function loadSharp(): Promise<Sharp> {
+  sharpModule ??= import('sharp').then((module) => {
+    const sharp = module.default
+    // 与缩略图一致：关掉 libvips 自己的缓存与多线程，避免常驻内存抬起来
+    sharp.cache(false)
+    sharp.concurrency(1)
+    return sharp
+  })
+  return sharpModule
+}
+
+/** 剪贴板里当前那张 PNG 的尺寸，用来确认本次写入真的生效。 */
+async function clipboardPngSize(sharp: Sharp): Promise<{ width: number; height: number } | null> {
+  try {
+    const [item] = await clipboard.read()
+    if (!item) return null
+    const type = item.types.find((candidate) => candidate === NATIVE_MIME)
+    if (!type) return null
+    const blob = await item.getType(type)
+    if (blob.size === 0) return null
+    const buffer = Buffer.from(await blob.arrayBuffer())
+    const meta = await sharp(buffer).metadata()
+    return meta.width && meta.height ? { width: meta.width, height: meta.height } : null
+  } catch {
+    return null
+  }
+}
+
 /**
  * 把图像放进剪贴板。
  *
- * Electron 45 的剪贴板改成了 ClipboardItem + Blob：直接把文件字节包成 Blob
- * 写入，不经过 nativeImage 解码，大图也不会在内存里翻倍。
+ * 三条经验落在实现里：
+ *   一是统一以 image/png 提交，webp / avif 这类格式不少接收方读不出来，
+ *   写进去看起来成功了，粘贴过去却是空的；
+ *   二是写完回读核对尺寸——系统剪贴板被别的程序占着时，`write()` 会静默
+ *   返回而不报错，不回读就只能一直报「已复制」，而实际什么都没换；
+ *   三是回读不能比字节数，Chromium 落盘到系统剪贴板时会重新编码 PNG，
+ *   同样的图长度会变，只有解码出来的宽高才稳定。
  */
 export async function copyImage(file: string): Promise<LibraryActionResult> {
-  const mime = IMAGE_MIMES[extname(file).toLowerCase()]
-  if (!mime) return fail('failed', 'unsupported')
+  const extension = extname(file).toLowerCase()
+  if (!IMAGE_MIMES[extension]) return fail('failed', 'unsupported')
 
   try {
-    const buffer = await readFile(file)
-    const blob = new Blob([buffer], { type: mime })
-    await clipboard.write([new ClipboardItem({ [mime]: blob })])
-    appLog.info('library', `已复制图像到剪贴板 ${file}`)
-    return { ok: true }
+    const sharp = await loadSharp()
+    const started = Date.now()
+    const meta = await sharp(file).metadata()
+    const width = meta.width ?? 0
+    const height = meta.height ?? 0
+
+    // 转码只为兼容：webp / avif 直接写进去，不少程序读不出来，还容易被压成缩略图
+    const payload =
+      extension === '.png'
+        ? await readFile(file)
+        : await sharp(file).png({ compressionLevel: 3, adaptiveFiltering: false }).toBuffer()
+
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      await clipboard.write([
+        new ClipboardItem({ [NATIVE_MIME]: new Blob([payload], { type: NATIVE_MIME }) })
+      ])
+
+      const actual = await clipboardPngSize(sharp)
+      if (actual && actual.width === width && actual.height === height) {
+        appLog.info(
+          'library',
+          `已复制图像到剪贴板 ${file}（${width}×${height}，${Date.now() - started}ms）`
+        )
+        return { ok: true }
+      }
+
+      appLog.warn(
+        'library',
+        `剪贴板回读不一致 ${file}：期望 ${width}×${height}，读到 ${actual ? `${actual.width}×${actual.height}` : '空'}（第 ${attempt} 次）`
+      )
+      if (attempt === 1) {
+        // 上一轮的残留会挡住这次写入，先清空再试一遍
+        clipboard.clear()
+        await new Promise((resolve) => setTimeout(resolve, 60))
+      }
+    }
+
+    return fail('failed', 'clipboard')
   } catch (error) {
     appLog.warn('library', `复制图像失败 ${file}：${describeError(error)}`)
     return fail('failed', describeError(error))
