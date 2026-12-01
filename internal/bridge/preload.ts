@@ -9,6 +9,8 @@ import {
   type LibraryOutcome,
   type LogEntry,
   type MemorySnapshot,
+  type SyncProgress,
+  type SyncResult,
   type UsageState,
   type WindowState
 } from '@ipc/contract'
@@ -80,6 +82,17 @@ const bridge: BriarwickBridge = {
       ipcRenderer.on(IPC.logStream, handler)
       return () => {
         ipcRenderer.off(IPC.logStream, handler)
+      }
+    }
+  },
+  sync: {
+    start: () => ipcRenderer.invoke(IPC.syncStart) as Promise<SyncResult>,
+    cancel: () => ipcRenderer.send(IPC.syncCancel),
+    onProgress: (listener) => {
+      const handler = (_event: IpcRendererEvent, progress: SyncProgress): void => listener(progress)
+      ipcRenderer.on(IPC.syncProgress, handler)
+      return () => {
+        ipcRenderer.off(IPC.syncProgress, handler)
       }
     }
   }

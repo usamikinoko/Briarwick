@@ -234,14 +234,4 @@
       </div>
     </div>
   </div>
-
-  {#if library.notice}
-    <div
-      class="pointer-events-none fixed bottom-12 left-1/2 z-overlay -translate-x-1/2 rounded-full bg-tip px-3 py-1.5 text-[11.5px] text-tip-foreground shadow-lg shadow-black/15"
-      role="status"
-      aria-live="polite"
-    >
-      {library.notice}
-    </div>
-  {/if}
 </section>

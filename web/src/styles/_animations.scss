@@ -87,6 +87,23 @@ $duration-base: 220ms;
   }
 }
 
+// 消息停留时长的可视化：整条按剩余时间线性收缩，走到头就是消失的时刻
+@keyframes bw-msg-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.bw-msg-countdown {
+  transform-origin: left center;
+  animation-name: bw-msg-countdown;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
 // 尊重系统的「减少动态效果」设置
 @media (prefers-reduced-motion: reduce) {
   .bw-bar-in,
@@ -95,5 +112,10 @@ $duration-base: 220ms;
   .bw-menu-pop[data-state='open'],
   .bw-menu-pop[data-state='closed'] {
     animation: none;
+  }
+
+  // 进度条例外：它是「还剩多久」的唯一线索，停下来反而看不懂
+  .bw-msg-countdown {
+    animation-timing-function: linear;
   }
 }

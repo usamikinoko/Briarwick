@@ -30,6 +30,9 @@ export const IPC = {
   libraryUpload: 'briarwick:library:upload',
   libraryPaste: 'briarwick:library:paste',
   libraryPickFolder: 'briarwick:library:pick-folder',
+  syncStart: 'briarwick:sync:start',
+  syncCancel: 'briarwick:sync:cancel',
+  syncProgress: 'briarwick:sync:progress',
   logSnapshot: 'briarwick:log:snapshot',
   logAppend: 'briarwick:log:append',
   logStream: 'briarwick:log:stream'
@@ -52,6 +55,40 @@ export interface ImageConfig {
   readonly rootDir: string
 }
 
+/**
+ * COS 云同步设置。
+ *
+ * 参数取自 Remotely Save 的 S3 配置：腾讯云 COS 走 S3 兼容接口，
+ * 同一套签名与列举语义可以原样搬过来。只保留单向上传真正用得上的项，
+ * 加密、CORS 代理、分片并发这些在桌面端要么不适用、要么用不到。
+ */
+export interface CosSyncConfig {
+  /** 服务地址，如 cos.ap-shanghai.myqcloud.com；不带协议与桶名。 */
+  readonly endpoint: string
+  /** 地域，参与签名，必须与地址一致。 */
+  readonly region: string
+  /** 存储桶名，含 APPID 后缀。 */
+  readonly bucket: string
+  /** SecretId。 */
+  readonly accessKeyId: string
+  /** SecretKey。 */
+  readonly secretAccessKey: string
+  /** 远端路径前缀；为空表示直接放在桶根目录。 */
+  readonly remotePrefix: string
+  /** 用 path-style 寻址（地址/桶名/对象）而不是桶名.地址。 */
+  readonly forcePathStyle: boolean
+  /** 为每层目录写一个零字节占位对象，方便在控制台里看到层级。 */
+  readonly generateFolderObject: boolean
+  /** 并发上传数。 */
+  readonly concurrency: number
+  /** 超过此字节数的文件直接跳过；小于等于 0 表示不限。 */
+  readonly skipSizeLargerThan: number
+  /** 删除远端存在、本地已不存在的对象，让桶成为图库的镜像。 */
+  readonly deleteRemote: boolean
+  /** 删除保护阈值：拟删除对象占比超过该百分比时中止整次同步。 */
+  readonly protectModifyPercentage: number
+}
+
 /** 启动配置，对应根目录 config.yaml；字段缺失时由主进程补默认值。 */
 export interface AppConfig {
   /** 项目名称，显示在标题栏、侧边栏与「关于」菜单。 */
@@ -63,11 +100,14 @@ export interface AppConfig {
     readonly maximize: boolean
   }
   readonly image: ImageConfig
+  readonly sync: CosSyncConfig
 }
 
 /** 可写回配置文件的部分：只开放设置页能改的字段。 */
 export interface AppConfigPatch {
   readonly imageRoot?: string
+  /** 只带改动过的键，未出现的键保持配置里的原值。 */
+  readonly sync?: Partial<CosSyncConfig>
 }
 
 /**
@@ -145,9 +185,56 @@ export type LibraryActionResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly code: LibraryErrorCode; readonly detail?: string }
 
+/** 同步所处的阶段，渲染层据此换提示文案。 */
+export type SyncPhase =
+  | 'scanning'
+  | 'listing'
+  | 'uploading'
+  | 'deleting'
+  | 'done'
+  | 'failed'
+  | 'canceled'
+
+/** 同步进度，每完成一项就回传一次；计数全是累计值而不是增量。 */
+export interface SyncProgress {
+  readonly phase: SyncPhase
+  /** 需要传输的对象总数；扫完本地与远端之后才确定。 */
+  readonly total: number
+  readonly done: number
+  readonly skipped: number
+  readonly failed: number
+  readonly bytesTotal: number
+  readonly bytesDone: number
+  /** 正在处理的对象名（不含前缀），用来给出「正在做什么」的实感。 */
+  readonly current: string
+}
+
+/** 同步失败的原因分类。 */
+export type SyncErrorCode =
+  | 'no-root'
+  | 'missing-root'
+  | 'not-configured'
+  | 'auth'
+  | 'network'
+  | 'guard'
+  | 'canceled'
+  | 'failed'
+
+/** 一次同步的最终结果，计数与进度同口径。 */
+export interface SyncResult {
+  readonly ok: boolean
+  readonly code?: SyncErrorCode
+  readonly detail?: string
+  readonly uploaded: number
+  readonly skipped: number
+  readonly failed: number
+  readonly deleted: number
+  readonly bytes: number
+  readonly elapsedMs: number
+}
+
 /** 开发日志中的一条记录。 */
-export interface ChangelogItem {
-  readonly time: string
+export interface ChangelogItem {  readonly time: string
   readonly tag: string
   readonly text: string
 }
@@ -244,5 +331,13 @@ export interface BriarwickBridge {
     report(input: LogReport): void
     /** 订阅后续日志，返回取消订阅函数。 */
     onEntry(listener: (entry: LogEntry) => void): () => void
+  }
+  readonly sync: {
+    /** 开始一次本地图库到 COS 的同步；进行中再调只会拿到上一次的结果。 */
+    start(): Promise<SyncResult>
+    /** 请求中止，实际在下一次轮询时生效。 */
+    cancel(): void
+    /** 订阅同步进度，返回取消订阅函数。 */
+    onProgress(listener: (progress: SyncProgress) => void): () => void
   }
 }

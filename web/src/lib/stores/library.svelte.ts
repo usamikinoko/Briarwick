@@ -9,12 +9,14 @@ import type {
 } from '@ipc/contract'
 import { bridge } from '$lib/bridge'
 import { appConfig } from '$lib/stores/app-config.svelte'
+import { pushMessage, type MessageTone } from '$lib/stores/message.svelte'
 import { rememberUsage, usage } from '$lib/stores/usage.svelte'
 
 export type LibraryPhase = 'idle' | 'loading' | 'ready' | 'error'
 export type { LibrarySort }
 
-const NOTICE_MS = 2600
+/** 常规操作反馈的停留时间：比默认 4 秒短一点，改个名字不必占那么久。 */
+const NOTICE_MS = 3000
 
 /** 卡片尺寸五档，取「最小列宽」而不是固定宽度，栅格仍然自适应。 */
 const CARD_STEPS = [104, 124, 148, 178, 216] as const
@@ -36,7 +38,6 @@ let sort = $state<LibrarySort>('name-asc')
 let cardSize = $state(2)
 let treeOpen = $state(true)
 let busy = $state(false)
-let notice = $state('')
 
 /** 文件树按需加载：只存已经展开过的目录的子节点。 */
 let children = $state<Record<string, readonly LibraryFolder[]>>({})
@@ -44,15 +45,10 @@ let expanded = $state<Record<string, boolean>>({})
 
 /** 并发导航时只认最后一次请求，旧响应回来直接丢弃。 */
 let token = 0
-let noticeTimer: ReturnType<typeof setTimeout> | null = null
 
-function flash(message: string): void {
-  notice = message
-  if (noticeTimer) clearTimeout(noticeTimer)
-  noticeTimer = setTimeout(() => {
-    notice = ''
-    noticeTimer = null
-  }, NOTICE_MS)
+/** 操作反馈统一走全局消息，页面里不再自己摆一条提示。 */
+function flash(message: string, tone: MessageTone = 'success'): void {
+  pushMessage({ title: message, tone, duration: NOTICE_MS })
 }
 
 function failureText(code: LibraryErrorCode, detail?: string): string {
@@ -276,9 +272,6 @@ export const library = {
   get busy(): boolean {
     return busy
   },
-  get notice(): string {
-    return notice
-  },
   get children(): Record<string, readonly LibraryFolder[]> {
     return children
   },
@@ -355,7 +348,7 @@ export async function navigate(path: string): Promise<void> {
 
   const outcome = await load(path)
   if (!outcome || !outcome.ok) {
-    flash(failureText(reason ?? 'failed'))
+    flash(failureText(reason ?? 'failed'), 'error')
     return
   }
 
@@ -374,7 +367,7 @@ export async function refresh(): Promise<void> {
 
 function applyOutcome(outcome: LibraryOutcome, success: string): boolean {
   if (!outcome.ok) {
-    flash(failureText(outcome.code, outcome.detail))
+    flash(failureText(outcome.code, outcome.detail), 'error')
     return false
   }
 
@@ -393,10 +386,10 @@ async function perform<T extends LibraryActionResult>(
   busy = true
   try {
     const result = await run()
-    if (!result.ok) flash(failureText(result.code, result.detail))
+    if (!result.ok) flash(failureText(result.code, result.detail), 'error')
     return result
   } catch {
-    flash(failureText('failed'))
+    flash(failureText('failed'), 'error')
     return null
   } finally {
     busy = false
@@ -411,7 +404,7 @@ export async function createFolderIn(dir: string, name: string): Promise<string 
   try {
     const outcome = await bridge.library.createFolder(dir, name)
     if (!outcome.ok) {
-      flash(failureText(outcome.code, outcome.detail))
+      flash(failureText(outcome.code, outcome.detail), 'error')
       return null
     }
 
@@ -426,7 +419,7 @@ export async function createFolderIn(dir: string, name: string): Promise<string 
     flash('已新建目录')
     return created
   } catch {
-    flash(failureText('failed'))
+    flash(failureText('failed'), 'error')
     return null
   } finally {
     busy = false
@@ -500,7 +493,7 @@ export async function uploadImages(): Promise<void> {
     if (!outcome.ok && outcome.detail === 'canceled') return
     applyOutcome(outcome, '已上传 {} 张')
   } catch {
-    flash(failureText('failed'))
+    flash(failureText('failed'), 'error')
   } finally {
     busy = false
   }
@@ -513,7 +506,7 @@ export async function pasteImage(): Promise<void> {
   try {
     applyOutcome(await bridge.library.paste(listing.path), '已粘贴 {} 张')
   } catch {
-    flash(failureText('failed'))
+    flash(failureText('failed'), 'error')
   } finally {
     busy = false
   }

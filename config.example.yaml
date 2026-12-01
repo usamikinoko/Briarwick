@@ -16,4 +16,29 @@ window:
 image:
   # 图像资源根目录：图像管理页从这里开始展示目录树。
   # 留空则图库不加载任何内容，可以在设置页里选择目录后保存。
-  rootDir: 'E:\02-storage\01-document\IMAGE_BED\IMAGE'
+  rootDir: 'E:\path\to\your\image\library'
+
+# COS 云同步：把本地图库单向同步到腾讯云对象存储。
+# 也可以不写这一段，直接在设置页里填，保存时会写回本文件。
+sync:
+  # 服务地址与地域：不含协议、不含桶名，region 参与签名，必须与地址一致
+  endpoint: ''
+  region: ''
+  bucket: ''
+  # 密钥：只存在本机，config.yaml 不进版本库
+  accessKeyId: ''
+  secretAccessKey: ''
+  # 远端路径前缀，留空表示直接放在桶根目录
+  remotePrefix: ''
+  # 寻址方式：false 用「桶名.地址」，true 用「地址/桶名」
+  forcePathStyle: false
+  # 为每层目录写一个零字节占位对象，方便在控制台里看到层级
+  generateFolderObject: false
+  # 并发上传数
+  concurrency: 5
+  # 超过该字节数的文件跳过，-1 表示不限（与 Remotely Save 的 skipSizeLargerThan 同义）
+  skipSizeLargerThan: -1
+  # 删除远端存在、本地已不存在的对象，让桶成为图库的镜像；默认关闭
+  deleteRemote: false
+  # 删除保护：拟删除对象占比超过该百分比时中止整次同步
+  protectModifyPercentage: 100

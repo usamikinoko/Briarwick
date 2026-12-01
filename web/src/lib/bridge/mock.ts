@@ -7,6 +7,8 @@ import type {
   LogEntry,
   LogLevel,
   MemorySnapshot,
+  SyncProgress,
+  SyncResult,
   UsageState,
   WindowState
 } from '@ipc/contract'
@@ -21,7 +23,21 @@ const PREVIEW_CONFIG: AppConfig = {
   name: 'Briarwick',
   version: '0.0.1',
   window: { maximize: true },
-  image: { rootDir: '' }
+  image: { rootDir: '' },
+  sync: {
+    endpoint: '',
+    region: '',
+    bucket: '',
+    accessKeyId: '',
+    secretAccessKey: '',
+    remotePrefix: '',
+    forcePathStyle: false,
+    generateFolderObject: false,
+    concurrency: 5,
+    skipSizeLargerThan: -1,
+    deleteRemote: false,
+    protectModifyPercentage: 100
+  }
 }
 
 /** 预览环境的两条示例记录：真实内容始终来自根目录的 update.yaml。 */
@@ -63,6 +79,7 @@ export function createMockBridge(): BriarwickBridge {
   const listeners = new Set<(state: WindowState) => void>()
   const logListeners = new Set<(entry: LogEntry) => void>()
   const configListeners = new Set<(config: AppConfig) => void>()
+  const progressListeners = new Set<(progress: SyncProgress) => void>()
   const logEntries: LogEntry[] = PREVIEW_LOGS.map(([level, scope, message], index) => ({
     seq: index + 1,
     at: Date.now() - (PREVIEW_LOGS.length - index) * 1200,
@@ -127,7 +144,8 @@ export function createMockBridge(): BriarwickBridge {
       updateConfig: async (patch: AppConfigPatch) => {
         config = {
           ...config,
-          image: { rootDir: patch.imageRoot ?? config.image.rootDir }
+          image: { rootDir: patch.imageRoot ?? config.image.rootDir },
+          sync: { ...config.sync, ...patch.sync }
         }
         configListeners.forEach((listener) => listener(config))
         return config
@@ -178,6 +196,44 @@ export function createMockBridge(): BriarwickBridge {
             clearInterval(logTimer)
             logTimer = null
           }
+        }
+      }
+    },
+    sync: {
+      // 预览环境没有网络：按固定节奏推假进度，让计时计数与进度条能演示
+      start: async (): Promise<SyncResult> => {
+        const total = 12
+        for (let done = 0; done <= total; done += 1) {
+          progressListeners.forEach((listener) =>
+            listener({
+              phase: done === total ? 'done' : 'uploading',
+              total,
+              done,
+              skipped: 3,
+              failed: 0,
+              bytesTotal: total * 1024 * 1024,
+              bytesDone: done * 1024 * 1024,
+              current: done === total ? '' : `sample-${done + 1}.webp`
+            })
+          )
+          await new Promise((resolve) => setTimeout(resolve, 220))
+        }
+
+        return {
+          ok: true,
+          uploaded: total,
+          skipped: 3,
+          failed: 0,
+          deleted: 0,
+          bytes: total * 1024 * 1024,
+          elapsedMs: total * 220
+        }
+      },
+      cancel: () => console.info('[briarwick] 预览环境：中止同步'),
+      onProgress: (listener) => {
+        progressListeners.add(listener)
+        return () => {
+          progressListeners.delete(listener)
         }
       }
     }

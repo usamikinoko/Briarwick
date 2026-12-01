@@ -3,6 +3,7 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right'
   import ChevronsDownUp from '@lucide/svelte/icons/chevrons-down-up'
   import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down'
+  import CloudUpload from '@lucide/svelte/icons/cloud-upload'
   import Folder from '@lucide/svelte/icons/folder'
   import FolderOpen from '@lucide/svelte/icons/folder-open'
   import FolderPlus from '@lucide/svelte/icons/folder-plus'
@@ -23,6 +24,7 @@
     toggleExpandAll,
     toggleTree
   } from '$lib/stores/library.svelte'
+  import { startSync, sync } from '$lib/stores/sync.svelte'
   import { cn } from '$lib/utils/cn'
 
   const expanded = $derived(library.expanded)
@@ -142,6 +144,15 @@
       {:else}
         <ChevronsUpDown class="size-[15px]" strokeWidth={1.9} />
       {/if}
+    </Button>
+    <Button
+      size="icon"
+      class={cn('text-muted-foreground', sync.running && 'text-primary')}
+      tooltip={sync.running ? '正在同步到 COS' : '同步到 COS'}
+      disabled={!library.root || sync.running}
+      onclick={() => void startSync()}
+    >
+      <CloudUpload class={cn('size-[15px]', sync.running && 'animate-pulse')} strokeWidth={1.9} />
     </Button>
     <Button size="icon" class="text-muted-foreground" tooltip="收起文件树" onclick={toggleTree}>
       <PanelLeftClose class="size-[15px]" strokeWidth={1.9} />

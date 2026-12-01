@@ -1,4 +1,4 @@
-import type { AppConfig, AppConfigPatch } from '@ipc/contract'
+import type { AppConfig, AppConfigPatch, CosSyncConfig } from '@ipc/contract'
 import { bridge } from '$lib/bridge'
 
 /** 与 config.example.yaml 一致：配置读不到时界面仍有完整的名称与版本。 */
@@ -6,12 +6,26 @@ const FALLBACK: AppConfig = {
   name: 'Briarwick',
   version: '0.0.1',
   window: { maximize: true },
-  image: { rootDir: '' }
+  image: { rootDir: '' },
+  sync: {
+    endpoint: '',
+    region: '',
+    bucket: '',
+    accessKeyId: '',
+    secretAccessKey: '',
+    remotePrefix: '',
+    forcePathStyle: false,
+    generateFolderObject: false,
+    concurrency: 5,
+    skipSizeLargerThan: -1,
+    deleteRemote: false,
+    protectModifyPercentage: 100
+  }
 }
 
 let current = $state<AppConfig>(FALLBACK)
 
-/** 生效中的配置：名称、版本、图像资源目录。 */
+/** 生效中的配置：名称、版本、图像资源目录、COS 同步参数。 */
 export const appConfig = {
   get name(): string {
     return current.name
@@ -24,6 +38,9 @@ export const appConfig = {
   },
   get imageRoot(): string {
     return current.image.rootDir
+  },
+  get sync(): CosSyncConfig {
+    return current.sync
   }
 }
 

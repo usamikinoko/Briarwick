@@ -13,6 +13,7 @@ import { appRootDir } from '../paths/root'
 import { applySessionTuning } from '../perf/tuning'
 import { registerUsageChannel } from '../state/channel'
 import { flushUsageState } from '../state/state'
+import { registerSyncChannel } from '../sync/channel'
 import { registerWindowControls } from '../window/controls'
 import { createMainWindow } from '../window/create'
 
@@ -86,6 +87,7 @@ export function bootstrap(): void {
     registerChangelogChannel()
     registerUsageChannel()
     registerLibraryChannel()
+    registerSyncChannel()
 
     createMainWindow(config)
     app.on('activate', () => focusOrCreateWindow(config))

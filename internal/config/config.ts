@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Document, parse, parseDocument } from 'yaml'
-import type { AppConfig, AppConfigPatch } from '@ipc/contract'
+import type { AppConfig, AppConfigPatch, CosSyncConfig } from '@ipc/contract'
 import { appLog, describeError } from '../logging/logger'
 import { appRootDir } from '../paths/root'
 
@@ -13,7 +13,21 @@ export const DEFAULT_CONFIG: AppConfig = {
   name: 'Briarwick',
   version: '0.0.1',
   window: { maximize: true },
-  image: { rootDir: '' }
+  image: { rootDir: '' },
+  sync: {
+    endpoint: '',
+    region: '',
+    bucket: '',
+    accessKeyId: '',
+    secretAccessKey: '',
+    remotePrefix: '',
+    forcePathStyle: false,
+    generateFolderObject: false,
+    concurrency: 5,
+    skipSizeLargerThan: -1,
+    deleteRemote: false,
+    protectModifyPercentage: 100
+  }
 }
 
 /** 进程内缓存：配置只在改动时重读，避免每次请求都碰磁盘。 */
@@ -32,6 +46,13 @@ function asFlag(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback
 }
 
+/** 数值字段统一取整并夹到合理区间：表单里输入 0.5 个并发没有意义。 */
+function asInt(value: unknown, fallback: number, min: number, max: number): number {
+  const parsed = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(parsed)) return fallback
+  return Math.min(Math.max(Math.round(parsed), min), max)
+}
+
 /** 目录路径统一去掉尾部斜杠：后续比较与拼接都依赖这个规范形式。 */
 export function normalizeDirectory(value: unknown): string {
   if (typeof value !== 'string') return ''
@@ -48,12 +69,32 @@ function normalize(raw: unknown): AppConfig {
   const source = (raw ?? {}) as Record<string, unknown>
   const window = (source.window ?? {}) as Record<string, unknown>
   const image = (source.image ?? {}) as Record<string, unknown>
+  const sync = (source.sync ?? {}) as Record<string, unknown>
+  const fallback = DEFAULT_CONFIG.sync
 
   return {
     name: asText(source.name, DEFAULT_CONFIG.name),
     version: asText(source.version, DEFAULT_CONFIG.version),
     window: { maximize: asFlag(window.maximize, DEFAULT_CONFIG.window.maximize) },
-    image: { rootDir: normalizeDirectory(image.rootDir) }
+    image: { rootDir: normalizeDirectory(image.rootDir) },
+    sync: {
+      endpoint: asText(sync.endpoint, fallback.endpoint),
+      region: asText(sync.region, fallback.region),
+      bucket: asText(sync.bucket, fallback.bucket),
+      accessKeyId: asText(sync.accessKeyId, fallback.accessKeyId),
+      secretAccessKey: asText(sync.secretAccessKey, fallback.secretAccessKey),
+      remotePrefix: typeof sync.remotePrefix === 'string' ? sync.remotePrefix.trim() : fallback.remotePrefix,
+      forcePathStyle: asFlag(sync.forcePathStyle, fallback.forcePathStyle),
+      generateFolderObject: asFlag(sync.generateFolderObject, fallback.generateFolderObject),
+      concurrency: asInt(sync.concurrency, fallback.concurrency, 1, 64),
+      // 负数表示不限，允许原样保留；正数下限取 1 字节没有意义，给 1KB
+      skipSizeLargerThan:
+        Number(sync.skipSizeLargerThan) < 0
+          ? -1
+          : asInt(sync.skipSizeLargerThan, fallback.skipSizeLargerThan, 1024, Number.MAX_SAFE_INTEGER),
+      deleteRemote: asFlag(sync.deleteRemote, fallback.deleteRemote),
+      protectModifyPercentage: asInt(sync.protectModifyPercentage, fallback.protectModifyPercentage, 0, 100)
+    }
   }
 }
 
@@ -127,6 +168,16 @@ export function saveAppConfig(patch: AppConfigPatch): AppConfig {
 
   if (patch.imageRoot !== undefined) {
     document.setIn(['image', 'rootDir'], normalizeDirectory(patch.imageRoot))
+  }
+
+  if (patch.sync) {
+    // 只写改过来的键，其余保持文件里的原样；顺序按规范化后的字段顺序补齐
+    const values: Partial<CosSyncConfig> = patch.sync
+    const normalized = normalize({ sync: { ...loadAppConfig().sync, ...values } }).sync
+
+    Object.entries(normalized).forEach(([key, value]) => {
+      document.setIn(['sync', key], value)
+    })
   }
 
   try {

@@ -1,3 +1,4 @@
+import type { CosSyncConfig } from '@ipc/contract'
 import { bridge } from '$lib/bridge'
 import { appConfig, saveAppConfig } from '$lib/stores/app-config.svelte'
 
@@ -8,16 +9,38 @@ function normalize(path: string): string {
   return path.trim().replace(/[\\/]+$/, '').toLowerCase()
 }
 
+/**
+ * 同步参数的指纹。
+ *
+ * 逐字段比而不是比对象引用：从配置里拿到的是一份新对象，引用永远不等，
+ * 那样一进设置页「确认」就是亮的。字符串一律去空白，免得多敲一个空格
+ * 就提示「有改动」。
+ */
+function signature(sync: CosSyncConfig): string {
+  return JSON.stringify(
+    Object.entries(sync)
+      .map(([key, value]) => [key, typeof value === 'string' ? value.trim() : value])
+      .sort((left, right) => String(left[0]).localeCompare(String(right[0])))
+  )
+}
+
 let draftRoot = $state('')
+let draftSync = $state<CosSyncConfig>({ ...appConfig.sync })
 let state = $state<SaveState>('idle')
 
 export const settingsDraft = {
   get imageRoot(): string {
     return draftRoot
   },
+  get sync(): CosSyncConfig {
+    return draftSync
+  },
   /** 有改动才让「确认」可用，避免一次无意义的写盘。 */
   get dirty(): boolean {
-    return normalize(draftRoot) !== normalize(appConfig.imageRoot)
+    return (
+      normalize(draftRoot) !== normalize(appConfig.imageRoot) ||
+      signature(draftSync) !== signature(appConfig.sync)
+    )
   },
   get state(): SaveState {
     return state
@@ -27,11 +50,18 @@ export const settingsDraft = {
 /** 进入设置页时用生效值铺一遍草稿。 */
 export function resetDraft(): void {
   draftRoot = appConfig.imageRoot
+  draftSync = { ...appConfig.sync }
   state = 'idle'
 }
 
 export function setImageRoot(path: string): void {
   draftRoot = path
+  state = 'idle'
+}
+
+/** 改一个同步参数；键名由调用处约束，写错键编译期就会发现。 */
+export function setSyncField<K extends keyof CosSyncConfig>(key: K, value: CosSyncConfig[K]): void {
+  draftSync = { ...draftSync, [key]: value }
   state = 'idle'
 }
 
@@ -52,8 +82,15 @@ export async function commitDraft(): Promise<boolean> {
 
   state = 'saving'
   try {
-    await saveAppConfig({ imageRoot: draftRoot.trim() })
-    draftRoot = appConfig.imageRoot
+    const trimmed = Object.fromEntries(
+      Object.entries(draftSync).map(([key, value]) => [
+        key,
+        typeof value === 'string' ? value.trim() : value
+      ])
+    ) as CosSyncConfig
+
+    await saveAppConfig({ imageRoot: draftRoot.trim(), sync: trimmed })
+    resetDraft()
     state = 'saved'
     return true
   } catch {
