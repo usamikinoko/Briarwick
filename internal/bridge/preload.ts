@@ -1,7 +1,9 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import {
   IPC,
+  type AppConfig,
   type BriarwickBridge,
+  type ChangelogDay,
   type MemorySnapshot,
   type WindowState
 } from '@ipc/contract'
@@ -27,6 +29,10 @@ const bridge: BriarwickBridge = {
   },
   system: {
     readMemory: () => ipcRenderer.invoke(IPC.systemMemory) as Promise<MemorySnapshot>
+  },
+  app: {
+    getConfig: () => ipcRenderer.invoke(IPC.appConfig) as Promise<AppConfig>,
+    getChangelog: () => ipcRenderer.invoke(IPC.appChangelog) as Promise<readonly ChangelogDay[]>
   }
 }
 

@@ -12,7 +12,9 @@ export const IPC = {
   windowGetState: 'briarwick:window:get-state',
   windowToggleFullscreen: 'briarwick:window:toggle-fullscreen',
   windowStateChanged: 'briarwick:window:state-changed',
-  systemMemory: 'briarwick:system:memory'
+  systemMemory: 'briarwick:system:memory',
+  appConfig: 'briarwick:app:config',
+  appChangelog: 'briarwick:app:changelog'
 } as const
 
 /** 窗口的可观测状态，也是渲染层需要回显的内容。 */
@@ -24,6 +26,31 @@ export interface WindowState {
 export interface MemorySnapshot {
   readonly bytes: number
   readonly sampledAt: number
+}
+
+/** 启动配置，对应根目录 config.yaml；字段缺失时由主进程补默认值。 */
+export interface AppConfig {
+  /** 项目名称，显示在标题栏、侧边栏与「关于」菜单。 */
+  readonly name: string
+  /** 版本号，与 package.json 解耦，便于在配置文件里单独调整。 */
+  readonly version: string
+  readonly window: {
+    /** 启动时是否最大化（最大化保留系统任务栏，区别于全屏）。 */
+    readonly maximize: boolean
+  }
+}
+
+/** 开发日志中的一条记录。 */
+export interface ChangelogItem {
+  readonly time: string
+  readonly tag: string
+  readonly text: string
+}
+
+/** 开发日志按天分组，一个日期对应一组条目。 */
+export interface ChangelogDay {
+  readonly date: string
+  readonly items: readonly ChangelogItem[]
 }
 
 /** 预加载脚本注入到 window.briarwick 的能力集合。 */
@@ -43,5 +70,11 @@ export interface BriarwickBridge {
   readonly system: {
     /** 读取一次应用内存占用。 */
     readMemory(): Promise<MemorySnapshot>
+  }
+  readonly app: {
+    /** 读取启动配置。 */
+    getConfig(): Promise<AppConfig>
+    /** 读取 update.yaml 解析后的开发日志。 */
+    getChangelog(): Promise<readonly ChangelogDay[]>
   }
 }

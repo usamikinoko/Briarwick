@@ -1,6 +1,6 @@
 {
   "name": "briarwick",
-  "version": "0.1.0",
+  "version": "0.0.1",
   "private": true,
   "description": "Briarwick - a frameless Electron desktop shell built with Svelte and TypeScript.",
   "author": "usamikinoko",
@@ -19,7 +19,8 @@
     "typecheck:web": "svelte-check --tsconfig ./tsconfig.web.json"
   },
   "dependencies": {
-    "@electron-toolkit/utils": "^4.0.0"
+    "@electron-toolkit/utils": "^4.0.0",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@internationalized/date": "^3.8.1",

@@ -1,12 +1,13 @@
 import { join } from 'node:path'
 import { BrowserWindow, shell } from 'electron'
 import { is, optimizer } from '@electron-toolkit/utils'
+import type { AppConfig } from '@ipc/contract'
 import { publishWindowState } from './state'
 
 /** 与渲染层 --background 保持一致，避免首帧闪白。 */
-const BACKGROUND_COLOR = '#0b0d12'
+const BACKGROUND_COLOR = '#f4f5f7'
 
-function createWindow(): BrowserWindow {
+function createWindow(config: AppConfig): BrowserWindow {
   return new BrowserWindow({
     width: 1280,
     height: 820,
@@ -14,7 +15,7 @@ function createWindow(): BrowserWindow {
     minHeight: 600,
     show: false,
     frame: false,
-    title: 'Briarwick',
+    title: config.name,
     backgroundColor: BACKGROUND_COLOR,
     webPreferences: {
       preload: join(__dirname, '../preload/preload.js'),
@@ -36,6 +37,17 @@ function loadRenderer(window: BrowserWindow): void {
   void window.loadFile(join(__dirname, '../renderer/index.html'))
 }
 
+/** 同一份文档内的跳转（刷新、锚点）不算离开应用，应当放行。 */
+function isSameDocument(target: string, current: string): boolean {
+  try {
+    const next = new URL(target)
+    const self = new URL(current)
+    return next.origin === self.origin && next.pathname === self.pathname
+  } catch {
+    return false
+  }
+}
+
 /** 外链交给系统浏览器，窗口本身不承担导航。 */
 function lockNavigation(window: BrowserWindow): void {
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -44,14 +56,22 @@ function lockNavigation(window: BrowserWindow): void {
   })
 
   window.webContents.on('will-navigate', (event, url) => {
+    const current = window.webContents.getURL()
+    if (isSameDocument(url, current)) return
+
     event.preventDefault()
-    void shell.openExternal(url)
+    if (/^https?:/i.test(url)) void shell.openExternal(url)
   })
 }
 
-/** 创建主窗口：无系统边框、默认全屏、自绘标题栏与状态栏。 */
-export function createMainWindow(): BrowserWindow {
-  const window = createWindow()
+/**
+ * 创建主窗口：无系统边框、自绘标题栏与状态栏。
+ *
+ * 启动形态由 config.yaml 的 window.maximize 决定，默认最大化——
+ * 最大化只占满工作区，系统任务栏仍然可见可点，区别于全屏。
+ */
+export function createMainWindow(config: AppConfig): BrowserWindow {
+  const window = createWindow(config)
 
   window.removeMenu()
   publishWindowState(window)
@@ -59,7 +79,7 @@ export function createMainWindow(): BrowserWindow {
   lockNavigation(window)
 
   window.once('ready-to-show', () => {
-    window.setFullScreen(true)
+    if (config.window.maximize) window.maximize()
     window.show()
   })
 

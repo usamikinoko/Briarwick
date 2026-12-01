@@ -6,6 +6,10 @@ directories:
 files:
   - out/**
   - package.json
+# 配置示例与开发日志随包发到 exe 同级目录，用户可直接编辑
+extraFiles:
+  - config.example.yaml
+  - update.yaml
 win:
   target:
     - nsis
