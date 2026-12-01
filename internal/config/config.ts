@@ -1,7 +1,7 @@
-import { copyFileSync, existsSync, readFileSync } from 'node:fs'
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { parse } from 'yaml'
-import type { AppConfig } from '@ipc/contract'
+import { Document, parse, parseDocument } from 'yaml'
+import type { AppConfig, AppConfigPatch } from '@ipc/contract'
 import { appLog, describeError } from '../logging/logger'
 import { appRootDir } from '../paths/root'
 
@@ -12,7 +12,15 @@ const EXAMPLE_FILE = 'config.example.yaml'
 export const DEFAULT_CONFIG: AppConfig = {
   name: 'Briarwick',
   version: '0.0.1',
-  window: { maximize: true }
+  window: { maximize: true },
+  image: { rootDir: '' }
+}
+
+/** 进程内缓存：配置只在改动时重读，避免每次请求都碰磁盘。 */
+let cached: AppConfig | null = null
+
+function configPath(): string {
+  return join(appRootDir(), CONFIG_FILE)
 }
 
 function asText(value: unknown, fallback: string): string {
@@ -24,14 +32,23 @@ function asFlag(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback
 }
 
+/** 目录路径统一去掉尾部斜杠：后续比较与拼接都依赖这个规范形式。 */
+export function normalizeDirectory(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  const trimmed = value.trim().replace(/[\\/]+$/, '')
+  return trimmed === '' ? '' : trimmed
+}
+
 function normalize(raw: unknown): AppConfig {
   const source = (raw ?? {}) as Record<string, unknown>
   const window = (source.window ?? {}) as Record<string, unknown>
+  const image = (source.image ?? {}) as Record<string, unknown>
 
   return {
     name: asText(source.name, DEFAULT_CONFIG.name),
     version: asText(source.version, DEFAULT_CONFIG.version),
-    window: { maximize: asFlag(window.maximize, DEFAULT_CONFIG.window.maximize) }
+    window: { maximize: asFlag(window.maximize, DEFAULT_CONFIG.window.maximize) },
+    image: { rootDir: normalizeDirectory(image.rootDir) }
   }
 }
 
@@ -56,17 +73,70 @@ function seedFromExample(target: string): void {
  * 否则用户改错一个缩进就打不开界面，也就无从修正。
  */
 export function loadAppConfig(): AppConfig {
-  const path = join(appRootDir(), CONFIG_FILE)
+  if (cached) return cached
+
+  const path = configPath()
 
   if (!existsSync(path)) {
     seedFromExample(path)
-    if (!existsSync(path)) return DEFAULT_CONFIG
+    if (!existsSync(path)) {
+      cached = DEFAULT_CONFIG
+      return cached
+    }
   }
 
   try {
-    return normalize(parse(readFileSync(path, 'utf8')))
+    cached = normalize(parse(readFileSync(path, 'utf8')))
   } catch (error) {
     appLog.warn('config', `${CONFIG_FILE} 解析失败，改用默认配置：${describeError(error)}`)
-    return DEFAULT_CONFIG
+    cached = DEFAULT_CONFIG
   }
+
+  return cached
+}
+
+/**
+ * 把设置页的改动写回 config.yaml。
+ *
+ * 用 yaml 的文档模型而不是重新序列化整个对象：注释与字段顺序都是
+ * 用户手写上去的，覆盖掉等于把配置文件降级成机器产物。
+ */
+export function saveAppConfig(patch: AppConfigPatch): AppConfig {
+  const path = configPath()
+  let document: Document
+
+  try {
+    document = existsSync(path)
+      ? parseDocument(readFileSync(path, 'utf8'), { keepSourceTokens: true })
+      : new Document({})
+  } catch (error) {
+    appLog.warn('config', `写入前读取失败，改为重建配置：${describeError(error)}`)
+    document = new Document({})
+  }
+
+  if (document.errors.length > 0) {
+    // 原文件本身就是坏的，逐字段改只会把错误写回去，直接以当前生效值重建
+    appLog.warn('config', '配置文件存在语法错误，写回时以当前生效值重建')
+    document = new Document(loadAppConfig())
+  }
+
+  if (patch.imageRoot !== undefined) {
+    document.setIn(['image', 'rootDir'], normalizeDirectory(patch.imageRoot))
+  }
+
+  try {
+    writeFileSync(path, document.toString(), 'utf8')
+  } catch (error) {
+    appLog.error('config', `配置写回失败：${describeError(error)}`)
+    throw error
+  }
+
+  cached = normalize(document.toJS())
+  appLog.info('config', `配置已更新，图像资源目录 ${cached.image.rootDir || '（未设置）'}`)
+  return cached
+}
+
+/** 图像资源根目录，图库所有路径校验都以它为边界。 */
+export function imageRootDir(): string {
+  return loadAppConfig().image.rootDir
 }

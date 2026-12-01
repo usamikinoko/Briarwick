@@ -39,6 +39,10 @@ export default {
         },
         info: withOpacity('--info'),
         warn: withOpacity('--warn'),
+        tip: {
+          DEFAULT: withOpacity('--tip'),
+          foreground: withOpacity('--tip-foreground')
+        },
         ring: withOpacity('--ring')
       },
       borderRadius: {

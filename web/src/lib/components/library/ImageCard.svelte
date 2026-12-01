@@ -1,0 +1,73 @@
+<script lang="ts">
+  import type { LibraryImage } from '@ipc/contract'
+  import { mediaUrl } from '$lib/utils/media'
+
+  let { image }: { image: LibraryImage } = $props()
+
+  let card = $state<HTMLDivElement | null>(null)
+  let visible = $state(false)
+  let loaded = $state(false)
+
+  // 预览取 400px：卡片最宽也就两百出头，2x 屏刚好够清晰
+  const preview = $derived(mediaUrl(image.path, 400, image.modifiedAt))
+  // 底衬用同一张图的 48px 缩略图直接拉伸铺满：放大后的插值本身就是柔焦，
+  // 不必再挂一层 filter: blur——那会在 GPU 上给每张卡片多开一个渲染层
+  const backdrop = $derived(mediaUrl(image.path, 48, image.modifiedAt))
+
+  /**
+   * 自己判断是否进入视野，而不是交给 loading="lazy"。
+   *
+   * 原生懒加载遇到透明度的过渡会一直挂在待加载队列里，图永远不出来；
+   * 这里只在卡片接近视口时才给 src 赋值，滚动再远也不会提前请求。
+   */
+  $effect(() => {
+    const element = card
+    if (!element || visible) return
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return
+        visible = true
+        observer.disconnect()
+      },
+      { rootMargin: '480px' }
+    )
+
+    observer.observe(element)
+    return () => observer.disconnect()
+  })
+</script>
+
+<!--
+  图像卡片：原图按比例缩放居中，四周留白用同一张图的模糊放大版填满，
+  这样竖图和横图并排时不会一个留大片死白、一个塞得满满当当。
+-->
+<div
+  bind:this={card}
+  class="group relative aspect-square overflow-hidden rounded-lg border border-line bg-muted/30"
+>
+  {#if visible}
+    <div
+      class="absolute inset-0 scale-105 bg-cover bg-center opacity-45"
+      style="background-image: url('{backdrop}')"
+      aria-hidden="true"
+    ></div>
+
+    <img
+      src={preview}
+      alt={image.name}
+      draggable="false"
+      decoding="async"
+      class="relative size-full object-contain transition-opacity duration-200"
+      class:opacity-0={!loaded}
+      onload={() => (loaded = true)}
+    />
+  {/if}
+
+  <!-- 文件名只在悬停时浮出来，平时让画面自己说话 -->
+  <div
+    class="pointer-events-none absolute inset-x-0 bottom-0 translate-y-1 bg-gradient-to-t from-black/60 via-black/20 to-transparent px-2 pb-1.5 pt-6 opacity-0 transition duration-150 group-hover:translate-y-0 group-hover:opacity-100"
+  >
+    <p class="truncate text-[10.5px] leading-tight text-white/95">{image.name}</p>
+  </div>
+</div>

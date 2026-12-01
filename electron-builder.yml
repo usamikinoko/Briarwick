@@ -6,6 +6,10 @@ directories:
 files:
   - out/**
   - package.json
+# sharp 带平台原生库，必须解包到 asar 之外才能被加载
+asarUnpack:
+  - node_modules/sharp/**
+  - node_modules/@img/**
 # 配置示例与开发日志随包发到 exe 同级目录，用户可直接编辑
 extraFiles:
   - config.example.yaml

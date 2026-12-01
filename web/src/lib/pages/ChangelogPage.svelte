@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import ChangelogTimeline from '$lib/components/changelog/ChangelogTimeline.svelte'
+  import { tooltip } from '$lib/components/ui/tooltip'
   import { changelog, loadChangelog } from '$lib/stores/changelog.svelte'
 
   // 每次进入该页都重读一次，改完 update.yaml 切回来就能看到
@@ -15,13 +16,11 @@
     class="absolute inset-x-0 top-0 z-10 flex h-[42px] items-center gap-2.5 border-b border-line bg-background/75 px-6 backdrop-blur-2xl"
   >
     <h1 class="text-[14px] font-semibold leading-none text-foreground">开发日志</h1>
-    <p class="text-[11.5px] text-muted-foreground">
-      {#if changelog.status === 'ready'}
-        {changelog.total} 条记录 · 读取自 update.yaml
-      {:else}
-        update.yaml
-      {/if}
-    </p>
+    {#if changelog.status === 'ready'}
+      <span class="text-[11.5px] text-muted-foreground" use:tooltip={'读取自根目录 update.yaml'}>
+        {changelog.total} 条
+      </span>
+    {/if}
   </header>
 
   <!-- 上内边距让出表头高度，滚到底时最后一条不会被遮住 -->

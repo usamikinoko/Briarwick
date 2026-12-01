@@ -2,10 +2,13 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import {
   IPC,
   type AppConfig,
+  type AppConfigPatch,
   type BriarwickBridge,
   type ChangelogDay,
+  type LibraryOutcome,
   type LogEntry,
   type MemorySnapshot,
+  type UsageState,
   type WindowState
 } from '@ipc/contract'
 
@@ -33,7 +36,28 @@ const bridge: BriarwickBridge = {
   },
   app: {
     getConfig: () => ipcRenderer.invoke(IPC.appConfig) as Promise<AppConfig>,
+    updateConfig: (patch: AppConfigPatch) =>
+      ipcRenderer.invoke(IPC.appConfigUpdate, patch) as Promise<AppConfig>,
+    onConfigChange: (listener) => {
+      const handler = (_event: IpcRendererEvent, config: AppConfig): void => listener(config)
+      ipcRenderer.on(IPC.appConfigChanged, handler)
+      return () => {
+        ipcRenderer.off(IPC.appConfigChanged, handler)
+      }
+    },
     getChangelog: () => ipcRenderer.invoke(IPC.appChangelog) as Promise<readonly ChangelogDay[]>
+  },
+  usage: {
+    read: () => ipcRenderer.invoke(IPC.usageRead) as Promise<UsageState>,
+    save: (state) => ipcRenderer.send(IPC.usageSave, state)
+  },
+  library: {
+    listing: (path) => ipcRenderer.invoke(IPC.libraryListing, path) as Promise<LibraryOutcome>,
+    createFolder: (path, name) =>
+      ipcRenderer.invoke(IPC.libraryCreateFolder, path, name) as Promise<LibraryOutcome>,
+    upload: (path) => ipcRenderer.invoke(IPC.libraryUpload, path) as Promise<LibraryOutcome>,
+    paste: (path) => ipcRenderer.invoke(IPC.libraryPaste, path) as Promise<LibraryOutcome>,
+    pickFolder: () => ipcRenderer.invoke(IPC.libraryPickFolder) as Promise<string | null>
   },
   logs: {
     read: () => ipcRenderer.invoke(IPC.logSnapshot) as Promise<readonly LogEntry[]>,

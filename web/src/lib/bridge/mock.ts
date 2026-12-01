@@ -1,10 +1,13 @@
 import type {
   AppConfig,
+  AppConfigPatch,
   BriarwickBridge,
   ChangelogDay,
+  LibraryOutcome,
   LogEntry,
   LogLevel,
   MemorySnapshot,
+  UsageState,
   WindowState
 } from '@ipc/contract'
 
@@ -17,7 +20,8 @@ const LOG_LIMIT = 200
 const PREVIEW_CONFIG: AppConfig = {
   name: 'Briarwick',
   version: '0.0.1',
-  window: { maximize: true }
+  window: { maximize: true },
+  image: { rootDir: '' }
 }
 
 /** 预览环境的两条示例记录：真实内容始终来自根目录的 update.yaml。 */
@@ -58,6 +62,7 @@ const LIVE_LOGS: readonly [LogLevel, string, string][] = [
 export function createMockBridge(): BriarwickBridge {
   const listeners = new Set<(state: WindowState) => void>()
   const logListeners = new Set<(entry: LogEntry) => void>()
+  const configListeners = new Set<(config: AppConfig) => void>()
   const logEntries: LogEntry[] = PREVIEW_LOGS.map(([level, scope, message], index) => ({
     seq: index + 1,
     at: Date.now() - (PREVIEW_LOGS.length - index) * 1200,
@@ -67,9 +72,16 @@ export function createMockBridge(): BriarwickBridge {
   }))
 
   let state: WindowState = { fullscreen: false }
+  let config: AppConfig = PREVIEW_CONFIG
+  let usage: UsageState = { page: 'workspace', sidebarCollapsed: false, imageDir: '' }
   let simulatedBytes = BASELINE_BYTES
   let logSeq = logEntries.length
   let logTimer: ReturnType<typeof setInterval> | null = null
+
+  const emptyLibrary: LibraryOutcome = {
+    ok: true,
+    listing: { rootDir: '', path: '', folders: [], images: [] }
+  }
 
   const apply = (next: WindowState): WindowState => {
     state = next
@@ -105,8 +117,35 @@ export function createMockBridge(): BriarwickBridge {
       }
     },
     app: {
-      getConfig: async () => PREVIEW_CONFIG,
+      getConfig: async () => config,
+      updateConfig: async (patch: AppConfigPatch) => {
+        config = {
+          ...config,
+          image: { rootDir: patch.imageRoot ?? config.image.rootDir }
+        }
+        configListeners.forEach((listener) => listener(config))
+        return config
+      },
+      onConfigChange: (listener) => {
+        configListeners.add(listener)
+        return () => {
+          configListeners.delete(listener)
+        }
+      },
       getChangelog: async () => PREVIEW_CHANGELOG
+    },
+    usage: {
+      read: async () => usage,
+      save: (next) => {
+        usage = next
+      }
+    },
+    library: {
+      listing: async () => emptyLibrary,
+      createFolder: async () => emptyLibrary,
+      upload: async () => emptyLibrary,
+      paste: async () => emptyLibrary,
+      pickFolder: async () => null
     },
     logs: {
       read: async () => logEntries.slice(),

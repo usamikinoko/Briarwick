@@ -23,7 +23,11 @@ function createWindow(config: AppConfig): BrowserWindow {
       sandbox: false,
       contextIsolation: true,
       nodeIntegration: false,
-      spellcheck: false
+      spellcheck: false,
+      // 窗口被遮挡或最小化时让 Chromium 主动降频，这是最省事的一档节能
+      backgroundThrottling: true,
+      // 生产环境不留调试入口，少一个长期驻留的调试代理
+      devTools: is.dev
     }
   })
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { NavItem } from '$lib/routes/nav'
+  import { tooltip } from '$lib/components/ui/tooltip'
   import { sidebar } from '$lib/stores/sidebar.svelte'
   import { cn } from '$lib/utils/cn'
 
@@ -10,7 +11,7 @@
   let collapsed = $derived(sidebar.collapsed)
 </script>
 
-<!-- 收起态只留图标并居中，文字改由 title 承担，鼠标悬停仍能看清是哪个页面 -->
+<!-- 收起态只留图标并居中，说明文字改由悬浮气泡承担 -->
 <button
   type="button"
   class={cn(
@@ -23,7 +24,7 @@
   )}
   aria-label={item.label}
   aria-current={active ? 'page' : undefined}
-  title={collapsed ? item.label : undefined}
+  use:tooltip={collapsed ? item.label : ''}
   {onclick}
 >
   <Icon class="size-[15px] shrink-0" strokeWidth={1.9} />

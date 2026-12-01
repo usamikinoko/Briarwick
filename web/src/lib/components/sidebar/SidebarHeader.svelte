@@ -29,12 +29,11 @@
   {/if}
 
   <Button
-    variant="ghost"
     size="icon"
     class="shrink-0 text-muted-foreground"
     aria-label={sidebar.collapsed ? '展开侧边栏' : '收起侧边栏'}
-    title={sidebar.collapsed ? '展开侧边栏' : '收起侧边栏'}
     aria-expanded={!sidebar.collapsed}
+    tooltip={sidebar.collapsed ? '展开侧边栏' : '收起侧边栏'}
     onclick={() => sidebar.toggle()}
   >
     {#if sidebar.collapsed}

@@ -3,10 +3,16 @@ import type { AppConfig } from '@ipc/contract'
 import { registerChangelogChannel } from '../changelog/channel'
 import { registerConfigChannel } from '../config/channel'
 import { loadAppConfig } from '../config/config'
+import { registerLibraryChannel } from '../library/channel'
+import { serveMedia } from '../library/protocol'
+import { prepareThumbnailCache } from '../library/thumbnails'
 import { registerLogChannel } from '../logging/channel'
-import { appLog, describeError, logFilePath } from '../logging/logger'
+import { appLog, describeError, flushLogs, logFilePath } from '../logging/logger'
 import { registerMemoryChannel } from '../metrics/memory'
 import { appRootDir } from '../paths/root'
+import { applySessionTuning } from '../perf/tuning'
+import { registerUsageChannel } from '../state/channel'
+import { flushUsageState } from '../state/state'
 import { registerWindowControls } from '../window/controls'
 import { createMainWindow } from '../window/create'
 
@@ -63,11 +69,23 @@ export function bootstrap(): void {
     if (process.platform !== 'darwin') app.quit()
   })
 
+  // 退出前把两个写盘队列清空：批量写入省了调用，但不能因此丢掉最后几条
+  app.on('before-quit', () => {
+    flushUsageState()
+    flushLogs()
+  })
+
   void app.whenReady().then(() => {
+    applySessionTuning()
+    serveMedia()
+    prepareThumbnailCache()
+
     registerWindowControls()
     registerMemoryChannel()
     registerConfigChannel()
     registerChangelogChannel()
+    registerUsageChannel()
+    registerLibraryChannel()
 
     createMainWindow(config)
     app.on('activate', () => focusOrCreateWindow(config))
