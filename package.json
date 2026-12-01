@@ -1,0 +1,45 @@
+{
+  "name": "briarwick",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Briarwick - a frameless Electron desktop shell built with Svelte and TypeScript.",
+  "author": "usamikinoko",
+  "license": "UNLICENSED",
+  "main": "./out/main/main.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "pnpm typecheck && electron-vite build",
+    "start": "electron-vite preview",
+    "dist:win": "pnpm build && electron-builder --win",
+    "typecheck": "pnpm typecheck:node && pnpm typecheck:web",
+    "typecheck:node": "tsc --noEmit -p tsconfig.node.json",
+    "typecheck:web": "svelte-check --tsconfig ./tsconfig.web.json"
+  },
+  "dependencies": {
+    "@electron-toolkit/utils": "^4.0.0"
+  },
+  "devDependencies": {
+    "@internationalized/date": "^3.8.1",
+    "@lucide/svelte": "^1.84.0",
+    "@sveltejs/vite-plugin-svelte": "^7.3.2",
+    "@types/node": "^22.15.0",
+    "autoprefixer": "^10.4.21",
+    "bits-ui": "^2.22.0",
+    "clsx": "^2.1.1",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "postcss": "^8.5.6",
+    "sass": "^1.108.2",
+    "svelte": "^5.59.2",
+    "svelte-check": "^4.7.9",
+    "tailwind-merge": "^3.7.2",
+    "tailwind-variants": "^3.3.1",
+    "tailwindcss": "^3.4.19",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.0"
+  }
+}

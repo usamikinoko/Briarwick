@@ -1,0 +1,7 @@
+# 统一按 LF 检出，避免 Windows 与 CI 之间产生纯换行差异
+* text=auto eol=lf
+
+*.png binary
+*.ico binary
+*.jpg binary
+*.woff2 binary

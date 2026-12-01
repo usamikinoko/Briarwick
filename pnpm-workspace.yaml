@@ -1,0 +1,10 @@
+# pnpm 11 起，依赖的安装期脚本需要显式放行，否则 Electron 不会下载二进制
+allowBuilds:
+  electron: true
+  '@parcel/watcher': false
+  electron-winstaller: false
+
+# 新发布的版本先按依赖新鲜度排除，避免安装被发布时间门槛拦住
+minimumReleaseAgeExclude:
+  - svelte-check@4.7.9
+  - tailwind-merge@3.7.2

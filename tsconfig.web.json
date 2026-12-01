@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["svelte", "vite/client"],
+    "module": "ESNext",
+    "moduleResolution": "bundler"
+  },
+  "include": ["web/src/**/*.ts", "web/src/**/*.svelte", "pkg/**/*.ts"]
+}
