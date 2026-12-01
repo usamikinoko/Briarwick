@@ -35,8 +35,13 @@ function asFlag(value: unknown, fallback: boolean): boolean {
 /** 目录路径统一去掉尾部斜杠：后续比较与拼接都依赖这个规范形式。 */
 export function normalizeDirectory(value: unknown): string {
   if (typeof value !== 'string') return ''
-  const trimmed = value.trim().replace(/[\\/]+$/, '')
-  return trimmed === '' ? '' : trimmed
+
+  const trimmed = value.trim()
+  if (!trimmed) return ''
+
+  const stripped = trimmed.replace(/[\\/]+$/, '')
+  // 盘符根目录去掉反斜杠会变成 "E:"，语义完全不同，原样保留
+  return /^[a-zA-Z]:$/.test(stripped) ? `${stripped}\\` : stripped
 }
 
 function normalize(raw: unknown): AppConfig {

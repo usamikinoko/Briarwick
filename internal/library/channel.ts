@@ -3,11 +3,7 @@ import { IPC, type LibraryOutcome } from '@ipc/contract'
 import { appLog, describeError } from '../logging/logger'
 import { createFolder, importImages, pasteImage } from './actions'
 import { IMAGE_EXTENSION_LIST, readListing } from './listing'
-import { guardPath } from './paths'
-
-type Guarded =
-  | { readonly ok: true; readonly root: string; readonly target: string }
-  | { readonly ok: false; readonly code: 'no-root' | 'missing-root' | 'outside-root' }
+import { guardPath, type PathGuard } from './paths'
 
 const failure = (code: 'no-root' | 'missing-root' | 'outside-root' | 'failed'): LibraryOutcome => ({
   ok: false,
@@ -19,7 +15,7 @@ async function withGuard(
   path: string,
   action: (root: string, target: string) => Promise<LibraryOutcome>
 ): Promise<LibraryOutcome> {
-  const guard: Guarded = guardPath(path)
+  const guard: PathGuard = guardPath(path)
   if (!guard.ok) return failure(guard.code)
 
   try {

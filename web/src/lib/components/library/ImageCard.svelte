@@ -17,12 +17,21 @@
   /**
    * 自己判断是否进入视野，而不是交给 loading="lazy"。
    *
-   * 原生懒加载遇到透明度的过渡会一直挂在待加载队列里，图永远不出来；
-   * 这里只在卡片接近视口时才给 src 赋值，滚动再远也不会提前请求。
+   * 原生懒加载遇到透明度的过渡会一直挂在待加载队列里，图永远不出来。
+   * 这里先按几何位置直接判定一次（窗口被遮挡时 Chromium 不绘制，
+   * IntersectionObserver 的回调也就不会来，只靠它首屏会空着），
+   * 首屏之外的卡片再交给观察器，滚动到附近才给 src 赋值。
    */
   $effect(() => {
     const element = card
     if (!element || visible) return
+
+    const rect = element.getBoundingClientRect()
+    const margin = 480
+    if (rect.height > 0 && rect.bottom > -margin && rect.top < window.innerHeight + margin) {
+      visible = true
+      return
+    }
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -30,7 +39,7 @@
         visible = true
         observer.disconnect()
       },
-      { rootMargin: '480px' }
+      { rootMargin: `${margin}px` }
     )
 
     observer.observe(element)
@@ -47,8 +56,9 @@
   class="group relative aspect-square overflow-hidden rounded-lg border border-line bg-muted/30"
 >
   {#if visible}
+    <!-- 直接拉伸缩略图做底衬：拉伸后的插值天然柔化，不必再挂 filter 或 transform 层 -->
     <div
-      class="absolute inset-0 scale-105 bg-cover bg-center opacity-45"
+      class="absolute inset-0 bg-cover bg-center opacity-45"
       style="background-image: url('{backdrop}')"
       aria-hidden="true"
     ></div>
