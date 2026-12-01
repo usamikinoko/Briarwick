@@ -6,6 +6,9 @@ import { appRootDir } from '../paths/root'
 const LOG_DIR = 'logs'
 const BUFFER_LIMIT = 500
 const MESSAGE_LIMIT = 2000
+/** 攒够一批或等够时间再落盘：同步写盘是阻塞操作，一条一写会在高频日志下拖慢主进程。 */
+const FLUSH_BATCH = 32
+const FLUSH_DELAY_MS = 200
 
 /** 传统四级，由低到高。展示层按这个顺序排复选框。 */
 export const LOG_LEVELS: readonly LogLevel[] = ['debug', 'info', 'warn', 'error']
@@ -18,6 +21,8 @@ let directoryReady = false
 let sinkHealthy = true
 const buffer: LogEntry[] = []
 const listeners = new Set<(entry: LogEntry) => void>()
+const pendingLines: string[] = []
+let flushTimer: NodeJS.Timeout | null = null
 
 function pad(value: number, width = 2): string {
   return String(value).padStart(width, '0')
@@ -48,24 +53,54 @@ export function logFilePath(): string {
 }
 
 /**
- * 追加一行到磁盘。
+ * 把攒下的行一次性追加到磁盘。
  *
  * 落盘失败只记一次并彻底关掉写入：磁盘满、目录只读都可能发生，
  * 若每条都重试，日志本身会变成新的故障源。
  */
-function appendToFile(entry: LogEntry): void {
-  if (!sinkHealthy) return
+function flushToFile(): void {
+  if (flushTimer) {
+    clearTimeout(flushTimer)
+    flushTimer = null
+  }
+  if (!sinkHealthy || pendingLines.length === 0) return
+
+  const payload = pendingLines.join('')
+  pendingLines.length = 0
 
   try {
     if (!directoryReady) {
       mkdirSync(join(appRootDir(), LOG_DIR), { recursive: true })
       directoryReady = true
     }
-    const level = entry.level.toUpperCase().padEnd(5)
-    appendFileSync(logFilePath(), `${clockOf(entry.at)} ${level} [${entry.scope}] ${entry.message}\n`, 'utf8')
+    appendFileSync(logFilePath(), payload, 'utf8')
   } catch {
     sinkHealthy = false
   }
+}
+
+/** 入队而不是立刻写盘；批量到达时可以显著减少文件系统调用次数。 */
+function appendToFile(entry: LogEntry): void {
+  if (!sinkHealthy) return
+
+  const level = entry.level.toUpperCase().padEnd(5)
+  pendingLines.push(`${clockOf(entry.at)} ${level} [${entry.scope}] ${entry.message}\n`)
+
+  if (pendingLines.length >= FLUSH_BATCH) {
+    flushToFile()
+    return
+  }
+
+  if (!flushTimer) {
+    flushTimer = setTimeout(flushToFile, FLUSH_DELAY_MS)
+    // 只等日志的定时器不该拖住退出流程
+    flushTimer.unref?.()
+  }
+}
+
+/** 退出前调用，把队列里剩下的行写完，最后几条不至于丢掉。 */
+export function flushLogs(): void {
+  flushToFile()
 }
 
 /** 写入一条日志：进内存环形缓冲、落盘、再推给订阅者。 */
