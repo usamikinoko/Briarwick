@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'yaml'
 import type { AppConfig } from '@ipc/contract'
+import { appLog, describeError } from '../logging/logger'
 import { appRootDir } from '../paths/root'
 
 const CONFIG_FILE = 'config.yaml'
@@ -41,8 +42,10 @@ function seedFromExample(target: string): void {
 
   try {
     copyFileSync(example, target)
+    appLog.info('config', `已从 ${EXAMPLE_FILE} 生成 ${CONFIG_FILE}`)
   } catch {
     // 安装目录可能只读，播种失败不影响使用，继续走默认值
+    appLog.warn('config', `${CONFIG_FILE} 缺失且无法生成，改用内置默认值`)
   }
 }
 
@@ -63,7 +66,7 @@ export function loadAppConfig(): AppConfig {
   try {
     return normalize(parse(readFileSync(path, 'utf8')))
   } catch (error) {
-    console.warn(`[briarwick] ${CONFIG_FILE} 解析失败，改用默认配置：`, error)
+    appLog.warn('config', `${CONFIG_FILE} 解析失败，改用默认配置：${describeError(error)}`)
     return DEFAULT_CONFIG
   }
 }

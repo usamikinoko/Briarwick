@@ -20,6 +20,12 @@
 
 - date: '2026-12-01'
   items:
+    - time: '13:35'
+      tag: 新增
+      text: '主进程日志模块：传统四级，按启动时刻落盘 logs，内存留环形缓冲。'
+    - time: '13:34'
+      tag: 重构
+      text: '配置与开发日志的读取告警改走日志模块，不再散落成 console.warn。'
     - time: '13:20'
       tag: 构建
       text: 'run.bat 一键启动：验 Node 与 pnpm、缺依赖自动装、缺配置自动生成。'

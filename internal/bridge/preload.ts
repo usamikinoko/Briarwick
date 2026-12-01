@@ -4,6 +4,7 @@ import {
   type AppConfig,
   type BriarwickBridge,
   type ChangelogDay,
+  type LogEntry,
   type MemorySnapshot,
   type WindowState
 } from '@ipc/contract'
@@ -33,6 +34,17 @@ const bridge: BriarwickBridge = {
   app: {
     getConfig: () => ipcRenderer.invoke(IPC.appConfig) as Promise<AppConfig>,
     getChangelog: () => ipcRenderer.invoke(IPC.appChangelog) as Promise<readonly ChangelogDay[]>
+  },
+  logs: {
+    read: () => ipcRenderer.invoke(IPC.logSnapshot) as Promise<readonly LogEntry[]>,
+    report: (input) => ipcRenderer.send(IPC.logAppend, input),
+    onEntry: (listener) => {
+      const handler = (_event: IpcRendererEvent, entry: LogEntry): void => listener(entry)
+      ipcRenderer.on(IPC.logStream, handler)
+      return () => {
+        ipcRenderer.off(IPC.logStream, handler)
+      }
+    }
   }
 }
 

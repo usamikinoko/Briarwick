@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'yaml'
 import type { ChangelogDay, ChangelogItem } from '@ipc/contract'
+import { appLog, describeError } from '../logging/logger'
 import { appRootDir } from '../paths/root'
 
 const CHANGELOG_FILE = 'update.yaml'
@@ -41,7 +42,7 @@ export function loadChangelog(): ChangelogDay[] {
       return date && items.length > 0 ? [{ date, items }] : []
     })
   } catch (error) {
-    console.warn(`[briarwick] ${CHANGELOG_FILE} 读取失败：`, error)
+    appLog.warn('changelog', `${CHANGELOG_FILE} 读取失败：${describeError(error)}`)
     return []
   }
 }

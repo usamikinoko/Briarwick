@@ -1,5 +1,6 @@
 import { BrowserWindow, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { IPC, type WindowState } from '@ipc/contract'
+import { appLog } from '../logging/logger'
 import { readWindowState } from './state'
 
 type IpcSender = IpcMainEvent | IpcMainInvokeEvent
@@ -13,9 +14,11 @@ function windowOf(event: IpcSender): BrowserWindow | null {
 export function registerWindowControls(): void {
   ipcMain.on(IPC.windowMinimize, (event) => {
     windowOf(event)?.minimize()
+    appLog.info('window', '最小化')
   })
 
   ipcMain.on(IPC.windowClose, (event) => {
+    appLog.info('window', '关闭窗口')
     windowOf(event)?.close()
   })
 
@@ -26,6 +29,8 @@ export function registerWindowControls(): void {
     if (!window) return { fullscreen: false }
 
     window.setFullScreen(!window.isFullScreen())
-    return readWindowState(window)
+    const state = readWindowState(window)
+    appLog.info('window', state.fullscreen ? '进入全屏' : '退出全屏')
+    return state
   })
 }

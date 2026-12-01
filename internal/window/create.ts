@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { BrowserWindow, shell } from 'electron'
 import { is, optimizer } from '@electron-toolkit/utils'
 import type { AppConfig } from '@ipc/contract'
+import { appLog } from '../logging/logger'
 import { publishWindowState } from './state'
 
 /** 与渲染层 --background 保持一致，避免首帧闪白。 */
@@ -60,6 +61,7 @@ function lockNavigation(window: BrowserWindow): void {
     if (isSameDocument(url, current)) return
 
     event.preventDefault()
+    appLog.warn('window', `拦截窗口内跳转：${url}`)
     if (/^https?:/i.test(url)) void shell.openExternal(url)
   })
 }
@@ -78,9 +80,16 @@ export function createMainWindow(config: AppConfig): BrowserWindow {
   optimizer.watchWindowShortcuts(window)
   lockNavigation(window)
 
+  appLog.info('window', `主窗口已创建，启动形态 ${config.window.maximize ? '最大化' : '窗口化'}`)
+
+  window.webContents.once('did-finish-load', () => {
+    appLog.info('window', '渲染层已加载')
+  })
+
   window.once('ready-to-show', () => {
     if (config.window.maximize) window.maximize()
     window.show()
+    appLog.debug('window', `窗口已显示 ${window.getSize().join('×')}`)
   })
 
   loadRenderer(window)
