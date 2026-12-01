@@ -1,61 +1,59 @@
 @echo off
 rem Briarwick 一键启动脚本（Windows 10 及以上）
-rem 本文件以 GBK 编码保存，cmd 才能正确解析其中的中文，请勿转成 UTF-8。
+rem 本文件以 GBK 编码 + CRLF 换行保存，cmd 才能正确解析中文，请勿转存为 UTF-8。
 chcp 936 >nul
 setlocal
 rem 个别终端会预置 ELECTRON_RUN_AS_NODE，它会让 electron 以纯 Node 运行而启动失败
 set "ELECTRON_RUN_AS_NODE="
-title Briarwick
 cd /d "%~dp0"
+title Briarwick
 
-echo.
-echo   Briarwick - 启动脚本
-echo   ----------------------------------------------
-echo.
-
+rem 自检阶段不打印成功信息：一切正常时窗口只是一闪而过
 where node >nul 2>nul
-if errorlevel 1 (
-  echo   [!!] 未找到 Node.js，请先安装 Node.js 20 或更高版本：https://nodejs.org
-  echo.
-  pause
-  exit /b 1
-)
+if errorlevel 1 goto err_node
 
 where pnpm >nul 2>nul
-if errorlevel 1 (
-  echo   [!!] 未找到 pnpm，请先执行：npm install -g pnpm
-  echo.
-  pause
-  exit /b 1
-)
+if errorlevel 1 goto err_pnpm
 
-for /f "tokens=*" %%v in ('node -v') do set "NODE_VERSION=%%v"
-echo   [ok] Node.js %NODE_VERSION%
-
-rem pnpm 默认拦截依赖的安装脚本，electron 二进制靠它才会下载
+rem 首次运行依赖缺失时留在当前窗口里装完，安装进度必须看得见
 if not exist "node_modules\electron\dist\electron.exe" (
-  echo   [..] 依赖未就绪，正在安装，首次可能需要几分钟...
+  echo   [..] 首次运行，正在安装依赖，可能需要几分钟...
   call pnpm install
-  if errorlevel 1 (
-    echo   [!!] 依赖安装失败，请检查网络或镜像配置后重试。
-    echo.
-    pause
-    exit /b 1
-  )
+  if errorlevel 1 goto err_install
 )
 
 rem 本地配置不入库，缺省时从示例播种一份
-if not exist "config.yaml" if exist "config.example.yaml" (
-  copy /y "config.example.yaml" "config.yaml" >nul
-  echo   [ok] 已生成 config.yaml
-)
+if not exist "config.yaml" if exist "config.example.yaml" copy /y "config.example.yaml" "config.yaml" >nul
+if not exist "logs" mkdir "logs"
 
-echo   [..] 启动开发模式，关闭窗口即退出。
-echo.
-call pnpm dev
-set "EXIT_CODE=%ERRORLEVEL%"
+rem 自检通过：开发服务器交给隐藏进程运行，控制台随即关闭，桌面上不留黑窗。
+rem 进程输出写到 logs\dev.log，启动失败时先看这个文件。
+powershell -NoProfile -WindowStyle Hidden -Command "try { Start-Process -FilePath 'cmd.exe' -ArgumentList '/c','pnpm dev >> logs\dev.log 2>&1' -WorkingDirectory '%CD%' -WindowStyle Hidden -ErrorAction Stop } catch { exit 1 }"
+if errorlevel 1 goto err_launch
 
+exit /b 0
+
+:err_node
 echo.
-if not "%EXIT_CODE%"=="0" echo   [!!] 进程异常退出，代码 %EXIT_CODE%
+echo   [!!] 未找到 Node.js，请先安装 Node.js 20 或更高版本：https://nodejs.org
+goto stop
+
+:err_pnpm
+echo.
+echo   [!!] 未找到 pnpm，请先执行：npm install -g pnpm
+goto stop
+
+:err_install
+echo.
+echo   [!!] 依赖安装失败，请检查网络或镜像配置后重试。
+goto stop
+
+:err_launch
+echo.
+echo   [!!] 未能拉起后台进程，请手动执行 pnpm dev 排查原因。
+goto stop
+
+:stop
+echo.
 pause
-exit /b %EXIT_CODE%
+exit /b 1
