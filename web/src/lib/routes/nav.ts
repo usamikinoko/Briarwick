@@ -22,8 +22,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'logs', label: '日志监控', icon: ScrollText }
 ]
 
-/** 底部特殊导航：与主功能分开，贴着侧边栏底部。 */
+/** 底部特殊导航：与主功能分开贴着侧边栏底部，设置放在最下方。 */
 export const SPECIAL_ITEMS: readonly NavItem[] = [
-  { id: 'settings', label: '设置', icon: Settings },
-  { id: 'changelog', label: '开发日志', icon: NotebookPen }
+  { id: 'changelog', label: '开发日志', icon: NotebookPen },
+  { id: 'settings', label: '设置', icon: Settings }
 ]

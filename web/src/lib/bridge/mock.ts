@@ -2,6 +2,8 @@ import type {
   AppConfig,
   BriarwickBridge,
   ChangelogDay,
+  LogEntry,
+  LogLevel,
   MemorySnapshot,
   WindowState
 } from '@ipc/contract'
@@ -10,6 +12,7 @@ const MEGABYTE = 1024 * 1024
 const BASELINE_BYTES = 196 * MEGABYTE
 const FLOOR_BYTES = 128 * MEGABYTE
 const CEILING_BYTES = 420 * MEGABYTE
+const LOG_LIMIT = 200
 
 const PREVIEW_CONFIG: AppConfig = {
   name: 'Briarwick',
@@ -23,9 +26,27 @@ const PREVIEW_CHANGELOG: readonly ChangelogDay[] = [
     date: '2026-12-01',
     items: [
       { time: '12:41', tag: '文档', text: '浏览器预览时显示这份样例，Electron 内读的是 update.yaml。' },
-      { time: '12:41', tag: '新增', text: '日志监控页用垂直时间线渲染开发日志，标签按类型着色。' }
+      { time: '12:41', tag: '新增', text: '开发日志页用垂直时间线渲染，标签按类型着色。' }
     ]
   }
+]
+
+/** 模拟日志的种子，让日志页在没有主进程时也有内容可看。 */
+const PREVIEW_LOGS: readonly [LogLevel, string, string][] = [
+  ['info', 'boot', 'Briarwick 0.0.1 启动（浏览器预览）'],
+  ['debug', 'config', '读取 config.yaml，窗口形态取默认值'],
+  ['info', 'window', '主窗口已创建，启动形态最大化'],
+  ['warn', 'changelog', 'update.yaml 缺一个 time 字段，已跳过该条'],
+  ['info', 'window', '渲染层已加载'],
+  ['error', 'renderer', '示例错误行：用于检查错误等级的红底与左侧标线'],
+  ['debug', 'bridge', '预览桥已接管 window.briarwick']
+]
+
+const LIVE_LOGS: readonly [LogLevel, string, string][] = [
+  ['debug', 'metrics', '采样一次内存占用'],
+  ['info', 'window', '窗口状态同步完成'],
+  ['warn', 'config', '配置项缺失，按默认值继续'],
+  ['info', 'bridge', '渲染层上报一条日志']
 ]
 
 /**
@@ -36,13 +57,31 @@ const PREVIEW_CHANGELOG: readonly ChangelogDay[] = [
  */
 export function createMockBridge(): BriarwickBridge {
   const listeners = new Set<(state: WindowState) => void>()
+  const logListeners = new Set<(entry: LogEntry) => void>()
+  const logEntries: LogEntry[] = PREVIEW_LOGS.map(([level, scope, message], index) => ({
+    seq: index + 1,
+    at: Date.now() - (PREVIEW_LOGS.length - index) * 1200,
+    level,
+    scope,
+    message
+  }))
+
   let state: WindowState = { fullscreen: false }
   let simulatedBytes = BASELINE_BYTES
+  let logSeq = logEntries.length
+  let logTimer: ReturnType<typeof setInterval> | null = null
 
   const apply = (next: WindowState): WindowState => {
     state = next
     listeners.forEach((listener) => listener(next))
     return next
+  }
+
+  const pushLog = (level: LogLevel, scope: string, message: string): void => {
+    const entry: LogEntry = { seq: ++logSeq, at: Date.now(), level, scope, message }
+    logEntries.push(entry)
+    if (logEntries.length > LOG_LIMIT) logEntries.shift()
+    logListeners.forEach((listener) => listener(entry))
   }
 
   return {
@@ -68,6 +107,27 @@ export function createMockBridge(): BriarwickBridge {
     app: {
       getConfig: async () => PREVIEW_CONFIG,
       getChangelog: async () => PREVIEW_CHANGELOG
+    },
+    logs: {
+      read: async () => logEntries.slice(),
+      report: (input) => pushLog(input.level, input.scope, input.message),
+      onEntry: (listener) => {
+        logListeners.add(listener)
+
+        // 有人订阅才开始造日志，最后一个订阅者离开就停，避免定时器空转
+        logTimer ??= setInterval(() => {
+          const [level, scope, message] = LIVE_LOGS[logSeq % LIVE_LOGS.length]
+          pushLog(level, scope, message)
+        }, 2600)
+
+        return () => {
+          logListeners.delete(listener)
+          if (logListeners.size === 0 && logTimer) {
+            clearInterval(logTimer)
+            logTimer = null
+          }
+        }
+      }
     }
   }
 }

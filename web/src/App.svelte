@@ -4,6 +4,8 @@
   import Sidebar from '$lib/components/sidebar/Sidebar.svelte'
   import StatusBar from '$lib/components/status/StatusBar.svelte'
   import Workspace from '$lib/components/workspace/Workspace.svelte'
+  import { attachLogReporter } from '$lib/bridge/reporter'
+  import { bridge } from '$lib/bridge'
   import { bindAppConfig } from '$lib/stores/app-config.svelte'
   import { bindMemoryMeter } from '$lib/stores/memory.svelte'
   import { bindWindowState } from '$lib/stores/window-state.svelte'
@@ -13,10 +15,14 @@
     void bindAppConfig()
     const releaseWindowState = bindWindowState()
     const releaseMemoryMeter = bindMemoryMeter()
+    const releaseReporter = attachLogReporter()
+
+    bridge.logs.report({ level: 'info', scope: 'renderer', message: '界面已就绪，桥接能力可用' })
 
     return () => {
       releaseWindowState()
       releaseMemoryMeter()
+      releaseReporter()
     }
   })
 </script>

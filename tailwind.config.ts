@@ -37,6 +37,8 @@ export default {
           DEFAULT: withOpacity('--destructive'),
           foreground: withOpacity('--destructive-foreground')
         },
+        info: withOpacity('--info'),
+        warn: withOpacity('--warn'),
         ring: withOpacity('--ring')
       },
       borderRadius: {
