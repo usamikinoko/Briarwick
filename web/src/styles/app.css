@@ -1,0 +1,61 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* 设计令牌：HSL 三元组，供 Tailwind 的 hsl(var(--x) / alpha) 组合使用。 */
+@layer base {
+  :root {
+    color-scheme: dark;
+
+    --background: 222 30% 5%;
+    --foreground: 216 22% 93%;
+
+    --surface: 222 24% 8%;
+    --surface-raised: 222 20% 10.5%;
+
+    --line: 220 16% 16%;
+    --line-strong: 220 14% 24%;
+
+    --muted: 220 14% 15%;
+    --muted-foreground: 217 12% 62%;
+
+    --popover: 222 22% 10%;
+    --popover-foreground: 216 22% 93%;
+
+    --primary: 231 84% 68%;
+    --primary-foreground: 0 0% 100%;
+
+    --accent: 220 15% 16%;
+    --accent-foreground: 216 22% 93%;
+
+    --destructive: 358 68% 62%;
+    --destructive-foreground: 0 0% 100%;
+
+    --ring: 231 84% 68%;
+    --radius: 0.5rem;
+  }
+
+  * {
+    @apply border-line;
+  }
+
+  html,
+  body,
+  #app {
+    @apply h-full;
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* 输入类控件恢复文字选中，其余界面（标题栏、状态栏）保持不可选 */
+  :is(input, textarea) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}

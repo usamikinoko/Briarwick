@@ -1,0 +1,110 @@
+@use './animations' as motion;
+
+// 窗口外框样式。
+// 布局与配色交给 Tailwind，这里只处理它表达不了的部分：
+// 原生拖拽区、跨进程窗口控件、以及需要精细控制的层级与过渡。
+
+$control-width: 46px;
+
+.titlebar {
+  // 整条标题栏默认是拖拽区，空白区域因此可以直接拖动窗口
+  -webkit-app-region: drag;
+  background-image: linear-gradient(180deg, hsl(var(--surface-raised)) 0%, hsl(var(--surface)) 100%);
+  box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.035);
+
+  // 可交互元素必须退出拖拽区，否则点击会被窗口拖拽吞掉
+  :is(button, a, input, select, textarea, [role='menu'], [data-no-drag]) {
+    -webkit-app-region: no-drag;
+  }
+}
+
+.brand-mark {
+  display: block;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 5px;
+  box-shadow:
+    0 0 0 1px hsl(0 0% 100% / 0.07),
+    0 2px 8px hsl(0 0% 0% / 0.45);
+}
+
+.titlebar__divider {
+  width: 1px;
+  height: 14px;
+  margin-inline: 6px;
+  background-color: hsl(var(--line));
+}
+
+.win-control {
+  display: grid;
+  place-items: center;
+  width: $control-width;
+  color: hsl(var(--muted-foreground));
+  transition:
+    color motion.$duration-quick ease,
+    background-color motion.$duration-quick ease;
+
+  &:hover {
+    color: hsl(var(--foreground));
+    background-color: hsl(var(--foreground) / 0.06);
+  }
+
+  &:active {
+    background-color: hsl(var(--foreground) / 0.1);
+  }
+
+  &:focus-visible {
+    outline: 2px solid hsl(var(--ring) / 0.7);
+    outline-offset: -2px;
+  }
+
+  // 关闭键沿用系统语义：悬停即染红，避免误点
+  &--close:hover {
+    color: #fff;
+    background-color: hsl(358 68% 54%);
+  }
+
+  &--close:active {
+    color: #fff;
+    background-color: hsl(358 68% 47%);
+  }
+
+  &--close:focus-visible {
+    outline-color: hsl(358 68% 66%);
+  }
+}
+
+.statusbar {
+  background-image: linear-gradient(180deg, hsl(var(--surface)) 0%, hsl(222 30% 4.5%) 100%);
+}
+
+// 主工作区暂留空白，用两层极淡的光晕托住界面，避免大片死黑
+.workspace {
+  background-image:
+    radial-gradient(1100px 420px at 50% -28%, hsl(var(--primary) / 0.07), transparent 70%),
+    radial-gradient(640px 320px at 88% 112%, hsl(280 60% 62% / 0.04), transparent 70%);
+}
+
+// 细滚动条，与暗色底融合
+* {
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--line-strong)) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: hsl(var(--line-strong));
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: content-box;
+}

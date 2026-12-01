@@ -1,0 +1,81 @@
+// 动效集中定义：缓动、时长与关键帧都放在这里，
+// 组件只挂类名，样式细节留在样式层，避免动效散落成魔法数字。
+
+$ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+$ease-in-quick: cubic-bezier(0.4, 0, 1, 1);
+$duration-quick: 110ms;
+$duration-base: 220ms;
+
+// 标题栏自上落下，状态栏自下升起：首帧就能看出窗口的上下边界
+@keyframes bw-bar-in {
+  from {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes bw-bar-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+// 下拉菜单以触发点为原点轻微缩放展开，比纯淡入更有方向感
+@keyframes bw-drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes bw-drop-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-2px) scale(0.99);
+  }
+}
+
+.bw-bar-in {
+  animation: bw-bar-in $duration-base $ease-out-expo both;
+}
+
+.bw-bar-in-up {
+  animation: bw-bar-in-up $duration-base $ease-out-expo both;
+}
+
+.bw-menu-pop {
+  &[data-state='open'] {
+    animation: bw-drop-in $duration-quick $ease-out-expo;
+  }
+
+  &[data-state='closed'] {
+    animation: bw-drop-out 90ms $ease-in-quick both;
+  }
+}
+
+// 尊重系统的「减少动态效果」设置
+@media (prefers-reduced-motion: reduce) {
+  .bw-bar-in,
+  .bw-bar-in-up,
+  .bw-menu-pop[data-state='open'],
+  .bw-menu-pop[data-state='closed'] {
+    animation: none;
+  }
+}
