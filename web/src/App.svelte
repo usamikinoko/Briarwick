@@ -4,6 +4,9 @@
   import Sidebar from '$lib/components/sidebar/Sidebar.svelte'
   import StatusBar from '$lib/components/status/StatusBar.svelte'
   import Workspace from '$lib/components/workspace/Workspace.svelte'
+  import ConfirmDialog from '$lib/components/ui/dialog/confirm-dialog.svelte'
+  import NameDialog from '$lib/components/ui/dialog/name-dialog.svelte'
+  import ContextMenu from '$lib/components/ui/menu/context-menu.svelte'
   import { prefetchPages } from '$lib/routes/PageHost.svelte'
   import { attachLogReporter } from '$lib/bridge/reporter'
   import { bridge } from '$lib/bridge'
@@ -37,4 +40,12 @@
   </div>
 
   <StatusBar />
+
+  <!--
+    浮层挂在根部而不是页面里：页面容器带入场动画，动画结束仍留着 transform，
+    会成为 fixed 子元素的包含块，右键菜单的坐标就会整体偏移一个标题栏加侧栏。
+  -->
+  <ContextMenu />
+  <NameDialog />
+  <ConfirmDialog />
 </div>

@@ -7,8 +7,6 @@
   import FolderOpen from '@lucide/svelte/icons/folder-open'
   import FolderPlus from '@lucide/svelte/icons/folder-plus'
   import PanelLeftClose from '@lucide/svelte/icons/panel-left-close'
-  import Pencil from '@lucide/svelte/icons/pencil'
-  import Trash from '@lucide/svelte/icons/trash'
   import type { LibraryFolder } from '@ipc/contract'
   import Button from '$lib/components/ui/button/button.svelte'
   import { askConfirm, askName } from '$lib/stores/dialog.svelte'
@@ -109,14 +107,13 @@
   }
 
   const folderMenu = (folder: LibraryFolder): ContextMenuEntry[] => [
-    { label: '新建子目录', icon: FolderPlus, onSelect: () => void createInside(folder.path) },
-    { label: '重命名', icon: Pencil, onSelect: () => void renameItem(folder) },
-    { separator: true },
-    { label: '删除目录', icon: Trash, danger: true, onSelect: () => void removeItem(folder) }
+    { label: '新建子目录', onSelect: () => void createInside(folder.path) },
+    { label: '重命名', onSelect: () => void renameItem(folder) },
+    { label: '删除目录', onSelect: () => void removeItem(folder) }
   ]
 
   const rootMenu = (): ContextMenuEntry[] => [
-    { label: '新建目录', icon: FolderPlus, onSelect: () => void createInside(library.root) }
+    { label: '新建目录', onSelect: () => void createInside(library.root) }
   ]
 </script>
 

@@ -53,6 +53,7 @@ $duration-base: 220ms;
 }
 
 // 切换页面时内容轻微上浮，让「换了一屏」有交代，又不至于拖慢操作
+// 末帧回到 none：只要容器还留着 transform，里面的 fixed 元素就会以它为参照
 @keyframes bw-page-in {
   from {
     opacity: 0;
@@ -60,7 +61,7 @@ $duration-base: 220ms;
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 

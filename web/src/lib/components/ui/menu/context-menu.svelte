@@ -2,20 +2,26 @@
   import { contextMenu } from '$lib/stores/context-menu.svelte'
   import { cn } from '$lib/utils/cn'
 
-  const GAP = 8
+  /** 菜单与窗口边缘之间留的呼吸位，只在真的贴边时才用得上。 */
+  const GAP = 6
 
   let panel = $state<HTMLDivElement | null>(null)
   let placed = $state(false)
   let position = $state({ left: 0, top: 0 })
 
-  // 先渲染再量尺寸：菜单高度取决于条目数与是否换行，猜不出来
+  // 先渲染再量尺寸：菜单高度取决于条目数，猜不出来
   $effect(() => {
     if (!contextMenu.open || !panel) return
 
-    const rect = panel.getBoundingClientRect()
+    const { width, height } = panel.getBoundingClientRect()
+    const x = contextMenu.x
+    const y = contextMenu.y
+
+    // 默认让点击点落在菜单左上角；右侧或下方放不下时翻到另一侧，
+    // 点击点仍旧贴着菜单边角，而不是被推着漂走。
     position = {
-      left: Math.max(GAP, Math.min(contextMenu.x, window.innerWidth - rect.width - GAP)),
-      top: Math.max(GAP, Math.min(contextMenu.y, window.innerHeight - rect.height - GAP))
+      left: x + width + GAP > window.innerWidth ? Math.max(GAP, x - width) : x,
+      top: y + height + GAP > window.innerHeight ? Math.max(GAP, y - height) : y
     }
     placed = true
   })
@@ -47,35 +53,25 @@
 
   <div
     bind:this={panel}
-    class="bw-menu-pop fixed z-[51] min-w-[168px] overflow-hidden rounded-lg border border-line bg-popover p-1 shadow-lg shadow-black/[0.12]"
+    class="bw-menu-pop fixed z-[51] min-w-[148px] overflow-hidden rounded-md border border-line bg-popover p-1 shadow-lg shadow-black/[0.12]"
     class:invisible={!placed}
     style="left: {position.left}px; top: {position.top}px"
+    data-state="open"
     role="menu"
     tabindex="-1"
   >
     {#each contextMenu.items as item, index (index)}
-      {#if 'separator' in item}
-        <div class="my-1 h-px bg-line" role="separator"></div>
-      {:else}
-        {@const Icon = item.icon}
-        <button
-          type="button"
-          role="menuitem"
-          class={cn(
-            'flex w-full items-center gap-2 rounded-[5px] px-2 py-1.5 text-left text-[12.5px] leading-none transition-colors',
-            item.danger
-              ? 'text-destructive hover:bg-destructive/[0.1]'
-              : 'text-popover-foreground hover:bg-accent hover:text-accent-foreground',
-            item.disabled && 'pointer-events-none opacity-45'
-          )}
-          onclick={() => run(item)}
-        >
-          {#if Icon}
-            <Icon class="size-[13px] shrink-0 opacity-80" strokeWidth={1.9} />
-          {/if}
-          <span class="truncate">{item.label}</span>
-        </button>
-      {/if}
+      <button
+        type="button"
+        role="menuitem"
+        class={cn(
+          'flex h-7 w-full items-center rounded-[5px] px-2 text-left text-[12.5px] leading-none text-popover-foreground transition-colors hover:bg-accent hover:text-accent-foreground',
+          item.disabled && 'pointer-events-none opacity-45'
+        )}
+        onclick={() => run(item)}
+      >
+        <span class="truncate">{item.label}</span>
+      </button>
     {/each}
   </div>
 {/if}

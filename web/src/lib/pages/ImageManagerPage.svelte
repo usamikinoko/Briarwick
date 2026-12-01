@@ -1,19 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import ClipboardPaste from '@lucide/svelte/icons/clipboard-paste'
-  import Copy from '@lucide/svelte/icons/copy'
-  import FolderPlus from '@lucide/svelte/icons/folder-plus'
   import ImageUp from '@lucide/svelte/icons/image-up'
   import Images from '@lucide/svelte/icons/images'
   import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open'
-  import Pencil from '@lucide/svelte/icons/pencil'
   import Scaling from '@lucide/svelte/icons/scaling'
-  import Trash from '@lucide/svelte/icons/trash'
   import type { LibraryFolder, LibraryImage } from '@ipc/contract'
   import Button from '$lib/components/ui/button/button.svelte'
-  import ConfirmDialog from '$lib/components/ui/dialog/confirm-dialog.svelte'
-  import NameDialog from '$lib/components/ui/dialog/name-dialog.svelte'
-  import ContextMenu from '$lib/components/ui/menu/context-menu.svelte'
   import FolderCard from '$lib/components/library/FolderCard.svelte'
   import ImageCard from '$lib/components/library/ImageCard.svelte'
   import LibraryBreadcrumb from '$lib/components/library/LibraryBreadcrumb.svelte'
@@ -104,34 +97,21 @@
   }
 
   const folderMenu = (folder: LibraryFolder): ContextMenuEntry[] => [
-    { label: '新建子目录', icon: FolderPlus, onSelect: () => void newFolderIn(folder.path) },
-    { label: '重命名', icon: Pencil, onSelect: () => void renameFolderItem(folder) },
-    { separator: true },
-    { label: '删除目录', icon: Trash, danger: true, onSelect: () => void removeFolderItem(folder) }
+    { label: '新建子目录', onSelect: () => void newFolderIn(folder.path) },
+    { label: '重命名', onSelect: () => void renameFolderItem(folder) },
+    { label: '删除目录', onSelect: () => void removeFolderItem(folder) }
   ]
 
   const imageMenu = (image: LibraryImage): ContextMenuEntry[] => [
-    { label: '复制图片', icon: Copy, onSelect: () => void copyImage(image.path) },
-    { label: '重命名', icon: Pencil, onSelect: () => void renameImageItem(image) },
-    { separator: true },
-    { label: '删除图片', icon: Trash, danger: true, onSelect: () => void removeImageItem(image) }
+    { label: '复制图片', onSelect: () => void copyImage(image.path) },
+    { label: '重命名', onSelect: () => void renameImageItem(image) },
+    { label: '删除图片', onSelect: () => void removeImageItem(image) }
   ]
 
   const blankMenu = (): ContextMenuEntry[] => [
-    { label: '新建目录', icon: FolderPlus, onSelect: () => void newFolderIn(library.currentPath) },
-    { separator: true },
-    {
-      label: '上传图片',
-      icon: ImageUp,
-      disabled: !library.listing,
-      onSelect: () => void uploadImages()
-    },
-    {
-      label: '粘贴图片',
-      icon: ClipboardPaste,
-      disabled: !library.listing,
-      onSelect: () => void pasteImage()
-    }
+    { label: '新建目录', onSelect: () => void newFolderIn(library.currentPath) },
+    { label: '上传图片', disabled: !library.listing, onSelect: () => void uploadImages() },
+    { label: '粘贴图片', disabled: !library.listing, onSelect: () => void pasteImage() }
   ]
 
   /** 空白处的右键菜单：卡片自己会先拦下来，这里只管没点到卡片的情况。 */
@@ -264,8 +244,4 @@
       {library.notice}
     </div>
   {/if}
-
-  <ContextMenu />
-  <NameDialog />
-  <ConfirmDialog />
 </section>
