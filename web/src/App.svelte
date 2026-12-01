@@ -6,8 +6,10 @@
   import Workspace from '$lib/components/workspace/Workspace.svelte'
   import ConfirmDialog from '$lib/components/ui/dialog/confirm-dialog.svelte'
   import NameDialog from '$lib/components/ui/dialog/name-dialog.svelte'
+  import CompressDialog from '$lib/components/ui/dialog/compress-dialog.svelte'
   import ContextMenu from '$lib/components/ui/menu/context-menu.svelte'
   import MessageStack from '$lib/components/ui/message/message-stack.svelte'
+  import ImageViewer from '$lib/components/library/ImageViewer.svelte'
   import { prefetchPages } from '$lib/routes/PageHost.svelte'
   import { attachLogReporter } from '$lib/bridge/reporter'
   import { bridge } from '$lib/bridge'
@@ -49,5 +51,7 @@
   <ContextMenu />
   <NameDialog />
   <ConfirmDialog />
+  <CompressDialog />
   <MessageStack />
+  <ImageViewer />
 </div>

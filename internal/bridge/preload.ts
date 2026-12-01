@@ -5,12 +5,15 @@ import {
   type AppConfigPatch,
   type BriarwickBridge,
   type ChangelogDay,
+  type ImportProgress,
   type LibraryActionResult,
   type LibraryOutcome,
   type LogEntry,
   type MemorySnapshot,
+  type PastePreview,
   type SyncProgress,
   type SyncResult,
+  type UploadPreview,
   type UsageState,
   type WindowState
 } from '@ipc/contract'
@@ -70,8 +73,22 @@ const bridge: BriarwickBridge = {
       ipcRenderer.invoke(IPC.libraryDeleteImage, path) as Promise<LibraryActionResult>,
     copyImage: (path) =>
       ipcRenderer.invoke(IPC.libraryCopyImage, path) as Promise<LibraryActionResult>,
+    showInFolder: (path) => ipcRenderer.invoke(IPC.libraryShowInFolder, path) as Promise<void>,
     upload: (path) => ipcRenderer.invoke(IPC.libraryUpload, path) as Promise<LibraryOutcome>,
+    uploadPreview: (path) => ipcRenderer.invoke(IPC.libraryUploadPreview, path) as Promise<UploadPreview>,
     paste: (path) => ipcRenderer.invoke(IPC.libraryPaste, path) as Promise<LibraryOutcome>,
+    pastePreview: () => ipcRenderer.invoke(IPC.libraryPastePreview) as Promise<PastePreview>,
+    importUpload: (dir, files, options) =>
+      ipcRenderer.invoke(IPC.libraryUpload, dir, files, options) as Promise<LibraryOutcome>,
+    importPaste: (dir, options) =>
+      ipcRenderer.invoke(IPC.libraryPaste, dir, options) as Promise<LibraryOutcome>,
+    onImportProgress: (listener) => {
+      const handler = (_event: IpcRendererEvent, progress: ImportProgress): void => listener(progress)
+      ipcRenderer.on(IPC.libraryImportProgress, handler)
+      return () => {
+        ipcRenderer.off(IPC.libraryImportProgress, handler)
+      }
+    },
     pickFolder: () => ipcRenderer.invoke(IPC.libraryPickFolder) as Promise<string | null>
   },
   logs: {

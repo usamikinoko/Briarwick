@@ -6,7 +6,7 @@ const FALLBACK: AppConfig = {
   name: 'Briarwick',
   version: '0.0.1',
   window: { maximize: true },
-  image: { rootDir: '' },
+  image: { rootDir: '', maxUploadBytes: 2 * 1024 * 1024 },
   sync: {
     endpoint: '',
     region: '',
@@ -38,6 +38,9 @@ export const appConfig = {
   },
   get imageRoot(): string {
     return current.image.rootDir
+  },
+  get maxUploadBytes(): number {
+    return current.image.maxUploadBytes
   },
   get sync(): CosSyncConfig {
     return current.sync

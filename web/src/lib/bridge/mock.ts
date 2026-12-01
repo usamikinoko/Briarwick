@@ -23,7 +23,7 @@ const PREVIEW_CONFIG: AppConfig = {
   name: 'Briarwick',
   version: '0.0.1',
   window: { maximize: true },
-  image: { rootDir: '' },
+  image: { rootDir: '', maxUploadBytes: 2 * 1024 * 1024 },
   sync: {
     endpoint: '',
     region: '',
@@ -144,7 +144,10 @@ export function createMockBridge(): BriarwickBridge {
       updateConfig: async (patch: AppConfigPatch) => {
         config = {
           ...config,
-          image: { rootDir: patch.imageRoot ?? config.image.rootDir },
+          image: {
+            rootDir: patch.imageRoot ?? config.image.rootDir,
+            maxUploadBytes: patch.maxUploadBytes ?? config.image.maxUploadBytes
+          },
           sync: { ...config.sync, ...patch.sync }
         }
         configListeners.forEach((listener) => listener(config))
@@ -174,8 +177,14 @@ export function createMockBridge(): BriarwickBridge {
       renameImage: async () => ({ ok: true }),
       deleteImage: async () => ({ ok: true }),
       copyImage: async () => ({ ok: true }),
+      showInFolder: async () => undefined,
       upload: async () => emptyLibrary,
+      uploadPreview: async () => ({ canceled: true }),
       paste: async () => emptyLibrary,
+      pastePreview: async () => ({ ok: false, code: 'no-image' }),
+      importUpload: async () => emptyLibrary,
+      importPaste: async () => emptyLibrary,
+      onImportProgress: () => () => undefined,
       pickFolder: async () => null
     },
     logs: {

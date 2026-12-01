@@ -25,12 +25,16 @@ function signature(sync: CosSyncConfig): string {
 }
 
 let draftRoot = $state('')
+let draftMaxUpload = $state(2 * 1024 * 1024)
 let draftSync = $state<CosSyncConfig>({ ...appConfig.sync })
 let state = $state<SaveState>('idle')
 
 export const settingsDraft = {
   get imageRoot(): string {
     return draftRoot
+  },
+  get maxUploadBytes(): number {
+    return draftMaxUpload
   },
   get sync(): CosSyncConfig {
     return draftSync
@@ -39,6 +43,7 @@ export const settingsDraft = {
   get dirty(): boolean {
     return (
       normalize(draftRoot) !== normalize(appConfig.imageRoot) ||
+      draftMaxUpload !== appConfig.maxUploadBytes ||
       signature(draftSync) !== signature(appConfig.sync)
     )
   },
@@ -50,12 +55,20 @@ export const settingsDraft = {
 /** 进入设置页时用生效值铺一遍草稿。 */
 export function resetDraft(): void {
   draftRoot = appConfig.imageRoot
+  draftMaxUpload = appConfig.maxUploadBytes
   draftSync = { ...appConfig.sync }
   state = 'idle'
 }
 
 export function setImageRoot(path: string): void {
   draftRoot = path
+  state = 'idle'
+}
+
+/** 体积上限按 MB 输入，草稿里存字节。 */
+export function setMaxUploadMb(raw: string): void {
+  const value = Number(raw)
+  draftMaxUpload = Number.isFinite(value) && value > 0 ? Math.round(value * 1024 * 1024) : 2 * 1024 * 1024
   state = 'idle'
 }
 
@@ -89,7 +102,7 @@ export async function commitDraft(): Promise<boolean> {
       ])
     ) as CosSyncConfig
 
-    await saveAppConfig({ imageRoot: draftRoot.trim(), sync: trimmed })
+    await saveAppConfig({ imageRoot: draftRoot.trim(), maxUploadBytes: draftMaxUpload, sync: trimmed })
     resetDraft()
     state = 'saved'
     return true

@@ -13,6 +13,7 @@
   import LibraryTree from '$lib/components/library/LibraryTree.svelte'
   import { askConfirm, askName } from '$lib/stores/dialog.svelte'
   import { contextMenu, type ContextMenuEntry } from '$lib/stores/context-menu.svelte'
+  import { imageViewer } from '$lib/stores/image-viewer.svelte'
   import {
     copyImage,
     createFolderIn,
@@ -221,6 +222,7 @@
               <ImageCard
                 {image}
                 onMenu={(event) => contextMenu.show(event, imageMenu(image))}
+                onOpen={(item) => imageViewer.open(item)}
               />
             {/each}
           </div>

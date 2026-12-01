@@ -171,7 +171,7 @@
         aria-level={1}
         tabindex="-1"
         class={cn(
-          'flex h-[26px] items-center gap-0.5 rounded-[5px] pl-[3px] pr-1.5 text-[12px] transition-colors',
+          'flex h-[28px] items-center gap-1 rounded-[5px] pl-1.5 pr-1.5 text-[12px] transition-colors',
           isActive(library.root)
             ? 'bg-primary/[0.09] font-medium text-primary'
             : 'text-foreground hover:bg-foreground/[0.045]',
@@ -183,7 +183,7 @@
         ondrop={(event) => void drop(event, library.root)}
       >
         <span class="grid size-[18px] shrink-0 place-items-center">
-          <FolderOpen class="size-[13px]" strokeWidth={1.9} />
+          <FolderOpen class="size-[14px]" strokeWidth={1.9} />
         </span>
         <button
           class="min-w-0 flex-1 truncate text-left"
@@ -192,6 +192,16 @@
         >
           {library.rootName}
         </button>
+        <span
+          class={cn(
+            'min-w-[20px] shrink-0 rounded-[4px] px-1.5 text-center text-[10px] leading-[16px] tabular-nums',
+            isActive(library.root)
+              ? 'bg-primary/15 text-primary'
+              : 'bg-foreground/[0.06] text-muted-foreground'
+          )}
+        >
+          {library.rootImageCount}
+        </span>
       </div>
 
       {#snippet branch(folder: LibraryFolder, depth: number)}

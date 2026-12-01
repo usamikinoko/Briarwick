@@ -20,6 +20,12 @@ export interface ConfirmRequest {
   readonly danger?: boolean
 }
 
+/** 体积超限时的三态选择：放弃、压缩，或点外部关闭（等价放弃）。 */
+export interface CompressRequest {
+  readonly title: string
+  readonly message: string
+}
+
 interface PendingName {
   readonly request: NameRequest
   readonly settle: (value: string | null) => void
@@ -30,8 +36,14 @@ interface PendingConfirm {
   readonly settle: (value: boolean) => void
 }
 
+interface PendingCompress {
+  readonly request: CompressRequest
+  readonly settle: (value: 'compress' | 'abort') => void
+}
+
 let nameState = $state<PendingName | null>(null)
 let confirmState = $state<PendingConfirm | null>(null)
+let compressState = $state<PendingCompress | null>(null)
 
 export const dialogs = {
   get name(): NameRequest | null {
@@ -39,6 +51,9 @@ export const dialogs = {
   },
   get confirm(): ConfirmRequest | null {
     return confirmState?.request ?? null
+  },
+  get compress(): CompressRequest | null {
+    return compressState?.request ?? null
   }
 }
 
@@ -66,4 +81,17 @@ export function askConfirm(request: ConfirmRequest): Promise<boolean> {
 export function resolveConfirm(value: boolean): void {
   confirmState?.settle(value)
   confirmState = null
+}
+
+/** 体积超限询问：压缩返回 'compress'，放弃或关闭返回 'abort'。 */
+export function askCompress(request: CompressRequest): Promise<'compress' | 'abort'> {
+  compressState?.settle('abort')
+  return new Promise((resolve) => {
+    compressState = { request, settle: resolve }
+  })
+}
+
+export function resolveCompress(value: 'compress' | 'abort'): void {
+  compressState?.settle(value)
+  compressState = null
 }

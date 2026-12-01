@@ -15,6 +15,7 @@
     pickImageRoot,
     resetDraft,
     setImageRoot,
+    setMaxUploadMb,
     setSyncField,
     settingsDraft
   } from '$lib/stores/settings-draft.svelte'
@@ -25,6 +26,9 @@
   const dirty = $derived(settingsDraft.dirty)
   const saveState = $derived(settingsDraft.state)
   const sync = $derived(settingsDraft.sync)
+
+  /** 字节在表单里按 MB 显示。 */
+  const maxUploadMb = $derived(String(Math.round((settingsDraft.maxUploadBytes / (1024 * 1024)) * 10) / 10))
 
   let revealSecret = $state(false)
 
@@ -74,7 +78,6 @@
         <SettingsRow
           label="图像资源目录"
           hint="图像管理页从这里开始展示目录树；留空则图库不加载任何内容。"
-          last
         >
           <SettingsField
             value={settingsDraft.imageRoot}
@@ -94,6 +97,21 @@
               </button>
             {/snippet}
           </SettingsField>
+        </SettingsRow>
+
+        <SettingsRow
+          label="上传体积上限"
+          hint="上传或粘贴的图像超过该体积时，会询问是放弃还是压缩后再导入。"
+          last
+        >
+          <SettingsField
+            type="number"
+            value={maxUploadMb}
+            align="right"
+            suffix="MB"
+            onchange={setMaxUploadMb}
+            ariaLabel="上传体积上限（MB）"
+          />
         </SettingsRow>
       </SettingsGroup>
 

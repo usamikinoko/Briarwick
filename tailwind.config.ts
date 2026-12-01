@@ -56,7 +56,8 @@ export default {
       },
       zIndex: {
         chrome: '40',
-        overlay: '50'
+        overlay: '50',
+        viewer: '60'
       }
     }
   },

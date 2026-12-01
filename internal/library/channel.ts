@@ -1,6 +1,8 @@
-import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
-import { IPC, type LibraryActionResult, type LibraryOutcome } from '@ipc/contract'
+import { BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
+import { IPC, type ImportOptions, type ImportProgress, type LibraryActionResult, type LibraryOutcome, type PastePreview, type UploadCandidate, type UploadPreview } from '@ipc/contract'
 import { appLog, describeError } from '../logging/logger'
+import { basename } from 'node:path'
+import { stat } from 'node:fs/promises'
 import {
   copyImage,
   createFolder,
@@ -9,6 +11,7 @@ import {
   importImages,
   moveFolder,
   pasteImage,
+  previewPaste,
   renameFolder,
   renameImage
 } from './actions'
@@ -128,33 +131,64 @@ export function registerLibraryChannel(): void {
     withImageAction(path, (file) => copyImage(file))
   )
 
-  ipcMain.handle(IPC.libraryPaste, (_event, path: string) =>
-    withGuard(path, (root, target) => pasteImage(root, target))
-  )
+  ipcMain.handle(IPC.libraryShowInFolder, (_event, path: string) => {
+    const file = guardImagePath(path)
+    if (!file) return
+    shell.showItemInFolder(file)
+  })
 
-  ipcMain.handle(IPC.libraryUpload, async (event, path: string) => {
+  ipcMain.handle(IPC.libraryPaste, async (event, path: string, options: ImportOptions) => {
+    return withGuard(path, (root, target) =>
+      pasteImage(root, target, options, (progress) =>
+        event.sender.send(IPC.libraryImportProgress, progress)
+      )
+    )
+  })
+
+  ipcMain.handle(IPC.libraryPastePreview, async (): Promise<PastePreview> => previewPaste())
+
+  ipcMain.handle(IPC.libraryUploadPreview, async (event, path: string): Promise<UploadPreview> => {
     const guard = guardPath(path)
-    if (!guard.ok) return failure(guard.code)
+    if (!guard.ok) return { canceled: true }
 
     const window = parentWindow(event)
+    const options = {
+      title: '选择要上传的图片',
+      properties: ['openFile', 'multiSelections'] as const,
+      filters: [{ name: '图像', extensions: IMAGE_EXTENSION_LIST }]
+    }
     const selection = window
-      ? await dialog.showOpenDialog(window, {
-          title: '选择要上传的图片',
-          properties: ['openFile', 'multiSelections'],
-          filters: [{ name: '图像', extensions: IMAGE_EXTENSION_LIST }]
-        })
-      : await dialog.showOpenDialog({
-          title: '选择要上传的图片',
-          properties: ['openFile', 'multiSelections'],
-          filters: [{ name: '图像', extensions: IMAGE_EXTENSION_LIST }]
-        })
+      ? await dialog.showOpenDialog(window, { ...options, properties: [...options.properties] })
+      : await dialog.showOpenDialog({ ...options, properties: [...options.properties] })
 
     if (selection.canceled || selection.filePaths.length === 0) {
-      return { ok: false, code: 'failed', detail: 'canceled' } satisfies LibraryOutcome
+      return { canceled: true }
     }
 
-    return withGuard(path, (root, target) => importImages(root, target, selection.filePaths))
+    const files: UploadCandidate[] = []
+    for (const filePath of selection.filePaths) {
+      try {
+        const info = await stat(filePath)
+        files.push({ path: filePath, name: basename(filePath), size: info.size })
+      } catch {
+        // 选完就消失的文件跳过
+      }
+    }
+
+    return { canceled: false, dir: guard.target, files }
   })
+
+  ipcMain.handle(
+    IPC.libraryUpload,
+    async (event, path: string, files: UploadCandidate[], options: ImportOptions) => {
+      const guard = guardPath(path)
+      if (!guard.ok) return failure(guard.code)
+
+      return importImages(guard.root, guard.target, files.map((file) => file.path), options, (progress: ImportProgress) =>
+        event.sender.send(IPC.libraryImportProgress, progress)
+      )
+    }
+  )
 
   ipcMain.handle(IPC.libraryPickFolder, async (event): Promise<string | null> => {
     const window = parentWindow(event)

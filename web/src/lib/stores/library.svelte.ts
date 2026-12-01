@@ -9,8 +9,15 @@ import type {
 } from '@ipc/contract'
 import { bridge } from '$lib/bridge'
 import { appConfig } from '$lib/stores/app-config.svelte'
-import { pushMessage, type MessageTone } from '$lib/stores/message.svelte'
+import { askCompress } from '$lib/stores/dialog.svelte'
+import {
+  dismissMessage,
+  pushMessage,
+  updateMessage,
+  type MessageTone
+} from '$lib/stores/message.svelte'
 import { rememberUsage, usage } from '$lib/stores/usage.svelte'
+import { formatFileSize } from '$lib/utils/format'
 
 export type LibraryPhase = 'idle' | 'loading' | 'ready' | 'error'
 export type { LibrarySort }
@@ -241,6 +248,14 @@ export const library = {
   get rootName(): string {
     return root ? (root.split(/[\\/]/).filter(Boolean).pop() ?? root) : ''
   },
+  /**
+   * 整个图库的图像总数：根目录直属图像，加上所有子目录递归到底的计数。
+   * 只有停在根目录一层时才算得准，切到子目录后依然展示根目录全量。
+   */
+  get rootImageCount(): number {
+    if (!listing) return 0
+    return listing.images.length + listing.folders.reduce((sum, folder) => sum + folder.imageCount, 0)
+  },
   get listing(): LibraryListing | null {
     return listing
   },
@@ -365,20 +380,6 @@ export async function refresh(): Promise<void> {
   await load(listing.path)
 }
 
-function applyOutcome(outcome: LibraryOutcome, success: string): boolean {
-  if (!outcome.ok) {
-    flash(failureText(outcome.code, outcome.detail), 'error')
-    return false
-  }
-
-  listing = outcome.listing
-  phase = 'ready'
-  reason = null
-  flash(outcome.added ? success.replace('{}', String(outcome.added)) : success.replace('{}', ''))
-  void loadChildren(outcome.listing.path)
-  return true
-}
-
 /** 让写操作统一走一遍忙碌标记与异常兜底。 */
 async function perform<T extends LibraryActionResult>(
   run: () => Promise<T>
@@ -489,9 +490,15 @@ export async function uploadImages(): Promise<void> {
 
   busy = true
   try {
-    const outcome = await bridge.library.upload(listing.path)
-    if (!outcome.ok && outcome.detail === 'canceled') return
-    applyOutcome(outcome, '已上传 {} 张')
+    const preview = await bridge.library.uploadPreview(listing.path)
+    if (preview.canceled || preview.files.length === 0) return
+
+    const limit = appConfig.maxUploadBytes
+    const oversized = preview.files.filter((file) => file.size > limit).length
+    const compress = oversized > 0 ? await confirmCompress(oversized, limit) : false
+    if (oversized > 0 && !compress) return
+
+    await importWithProgress('upload', preview.dir, preview.files, { compress })
   } catch {
     flash(failureText('failed'), 'error')
   } finally {
@@ -504,11 +511,87 @@ export async function pasteImage(): Promise<void> {
 
   busy = true
   try {
-    applyOutcome(await bridge.library.paste(listing.path), '已粘贴 {} 张')
+    const preview = await bridge.library.pastePreview()
+    if (!preview.ok) {
+      flash(failureText(preview.code), 'error')
+      return
+    }
+
+    const limit = appConfig.maxUploadBytes
+    const compress = preview.size > limit ? await confirmCompress(1, limit) : false
+    if (preview.size > limit && !compress) return
+
+    await importWithProgress('paste', listing.path, [], { compress })
   } catch {
     flash(failureText('failed'), 'error')
   } finally {
     busy = false
+  }
+}
+
+/** 超限时弹询问框，返回是否压缩；点外部或放弃都视为 false。 */
+async function confirmCompress(oversizedCount: number, limit: number): Promise<boolean> {
+  const decision = await askCompress({
+    title: '图像体积超出上限',
+    message: `${oversizedCount} 张图像超过 ${formatFileSize(limit)} 上限。压缩后将统一转为 PNG 并尽量贴近该体积，是否压缩后添加？`
+  })
+  return decision === 'compress'
+}
+
+/** 压缩导入：弹一条带进度条的消息，导入完成后改期到 4 秒再销毁。 */
+async function importWithProgress(
+  kind: 'upload' | 'paste',
+  dir: string,
+  files: readonly { path: string; name: string; size: number }[],
+  options: { compress: boolean }
+): Promise<void> {
+  const messageId = pushMessage({
+    title: options.compress ? '正在压缩图像' : '正在导入图像',
+    description: options.compress ? '压缩并转为 PNG…' : '复制到图库…',
+    progress: 0,
+    duration: 0
+  })
+
+  const unsubscribe = bridge.library.onImportProgress((progress) => {
+    const ratio = progress.total > 0 ? progress.done / progress.total : 0
+    updateMessage(messageId, {
+      progress: ratio,
+      description: options.compress
+        ? `压缩 ${progress.done}/${progress.total}${progress.current ? ` · ${progress.current}` : ''}`
+        : `导入 ${progress.done}/${progress.total}`
+    })
+  })
+
+  try {
+    const outcome =
+      kind === 'upload'
+        ? await bridge.library.importUpload(dir, files, options)
+        : await bridge.library.importPaste(dir, options)
+
+    unsubscribe()
+
+    if (!outcome.ok) {
+      dismissMessage(messageId)
+      flash(failureText(outcome.code, outcome.detail), 'error')
+      return
+    }
+
+    updateMessage(messageId, {
+      title: options.compress ? '已压缩并导入' : '已导入',
+      description: '',
+      tone: 'success',
+      progress: 1,
+      duration: 4000
+    })
+
+    listing = outcome.listing
+    phase = 'ready'
+    reason = null
+    void loadChildren(outcome.listing.path)
+  } catch {
+    unsubscribe()
+    dismissMessage(messageId)
+    flash(failureText('failed'), 'error')
   }
 }
 

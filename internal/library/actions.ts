@@ -2,9 +2,23 @@ import { existsSync } from 'node:fs'
 import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join, sep } from 'node:path'
 import { ClipboardItem, clipboard, shell } from 'electron'
-import type { LibraryActionResult, LibraryErrorCode, LibraryOutcome } from '@ipc/contract'
+import type {
+  ImportOptions,
+  ImportProgress,
+  LibraryActionResult,
+  LibraryErrorCode,
+  LibraryOutcome,
+  PastePreview
+} from '@ipc/contract'
 import { appLog, describeError } from '../logging/logger'
+import { loadAppConfig } from '../config/config'
 import { isImageName, invalidateCountCache, readListing } from './listing'
+
+/** 上传/粘贴的体积阈值（字节）；配置缺失时回落默认 2MB。 */
+export function maxUploadBytes(): number {
+  const value = loadAppConfig().image.maxUploadBytes
+  return value > 0 ? value : 2 * 1024 * 1024
+}
 
 /** Windows 文件名里不允许出现的字符，另外排除首尾空白与保留名形式。 */
 const ILLEGAL_NAME = /[\\/:*?"<>|]/
@@ -30,16 +44,22 @@ function pad(value: number): string {
   return String(value).padStart(2, '0')
 }
 
-function stamp(): string {
+/** 自动重命名的两位年份时间戳：yymmddhhmmss。 */
+function shortStamp(): string {
   const now = new Date()
   return [
-    now.getFullYear(),
+    String(now.getFullYear()).slice(-2),
     pad(now.getMonth() + 1),
     pad(now.getDate()),
     pad(now.getHours()),
     pad(now.getMinutes()),
     pad(now.getSeconds())
   ].join('')
+}
+
+/** 上传/粘贴进来的图像按「目录名-yymmddhhmmss」命名，重名再补序号。 */
+function autoName(dir: string, extension: string): string {
+  return uniqueName(dir, `${basename(dir)}-${shortStamp()}.${extension}`)
 }
 
 /** 重名时追加序号，不覆盖用户已有的文件。 */
@@ -88,30 +108,47 @@ export async function createFolder(root: string, dir: string, rawName: string): 
  *
  * 用复制而不是移动：用户选的可能是别的项目正在引用的图，
  * 上传的语义是「纳入图库」，不是「搬走原件」。
+ *
+ * compress 为真时统一转成 PNG 并压到体积阈值附近；名字一律按
+ * 「目录名-时间戳」自动生成，不再沿用源文件名。
  */
 export async function importImages(
   root: string,
   dir: string,
-  files: readonly string[]
+  files: readonly string[],
+  options: ImportOptions,
+  onProgress?: (progress: ImportProgress) => void
 ): Promise<LibraryOutcome> {
   let added = 0
+  const total = files.length
+  const limit = maxUploadBytes()
 
-  for (const file of files) {
+  for (let index = 0; index < files.length; index += 1) {
+    const file = files[index] as string
     if (!isImageName(file)) continue
 
+    onProgress?.({ done: index, total, current: basename(file) })
+
     try {
-      await copyFile(file, join(dir, uniqueName(dir, basename(file))))
+      if (options.compress) {
+        const compressed = await compressImage(file, limit)
+        await writeFile(autoName(dir, 'png'), compressed.buffer)
+      } else {
+        await copyFile(file, autoName(dir, extname(file).slice(1)))
+      }
       added += 1
     } catch (error) {
-      appLog.warn('library', `复制失败 ${file}：${describeError(error)}`)
+      appLog.warn('library', `导入失败 ${file}：${describeError(error)}`)
     }
   }
+
+  onProgress?.({ done: total, total, current: '' })
 
   if (added === 0) {
     return { ok: false, code: 'failed', detail: '所选文件不是支持的图像格式' }
   }
 
-  appLog.info('library', `上传 ${added} 张到 ${dir}`)
+  appLog.info('library', `导入 ${added} 张到 ${dir}`)
   const outcome = await listingOf(root, dir)
   return outcome.ok ? { ...outcome, added } : outcome
 }
@@ -133,6 +170,65 @@ const IMAGE_MIME_EXTENSIONS: Record<string, string> = {
  * ClipboardItem，再按 MIME 取 Blob。这里直接拿原始字节落盘，不重新编码，
  * 截图粘贴进来时不会因为转码掉画质。
  */
+/**
+ * 读取剪贴板图像，只回传体积，供渲染层做体积检查后决定是否压缩。
+ * 数据本身不跨进程传：落盘时主进程重新读一次剪贴板即可。
+ */
+export async function previewPaste(): Promise<PastePreview> {
+  const image = await readClipboardImage()
+  if (!image) return { ok: false, code: 'no-image' }
+  return { ok: true, size: image.buffer.length }
+}
+
+/**
+ * 图像压缩：统一转 PNG，并把体积压到阈值附近。
+ *
+ * PNG 是无损编码，压缩主要靠两步：先用最慢的压缩档（level 9）拿到
+ * 无损下限；如果还超阈值，再按体积比例等比缩小分辨率，迭代逼近，
+ * 直到不超阈值或缩到 64px 的兜底下限。这样既尽可能保留细节，
+ * 又不至于把一张小图也强行缩小。
+ */
+async function compressImage(
+  input: string | Buffer,
+  maxBytes: number
+): Promise<{ buffer: Buffer; width: number; height: number }> {
+  const sharp = await loadSharp()
+
+  let pipeline = sharp(input)
+  let meta = await pipeline.metadata()
+  let width = meta.width ?? 0
+  let height = meta.height ?? 0
+
+  // 先做无损转码，能压下去就不用动分辨率
+  let buffer = await sharp(input).png({ compressionLevel: 9, adaptiveFiltering: true }).toBuffer()
+  if (buffer.length <= maxBytes || width === 0 || height === 0) {
+    return { buffer, width, height }
+  }
+
+  // 按体积比例估算目标分辨率：体积大致随像素数线性下降
+  const ratio = Math.sqrt(maxBytes / buffer.length)
+  let targetWidth = Math.max(64, Math.round(width * ratio))
+  let targetHeight = Math.max(64, Math.round(height * ratio))
+
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    buffer = await sharp(input)
+      .resize(targetWidth, targetHeight, { fit: 'inside', withoutEnlargement: true })
+      .png({ compressionLevel: 9, adaptiveFiltering: true })
+      .toBuffer()
+
+    if (buffer.length <= maxBytes) break
+    if (targetWidth <= 64 && targetHeight <= 64) break
+
+    // 仍超就再按比例收一格，逼近阈值而不是一刀切
+    const shrink = Math.sqrt(maxBytes / buffer.length)
+    targetWidth = Math.max(64, Math.round(targetWidth * shrink))
+    targetHeight = Math.max(64, Math.round(targetHeight * shrink))
+  }
+
+  const finalMeta = await sharp(buffer).metadata()
+  return { buffer, width: finalMeta.width ?? targetWidth, height: finalMeta.height ?? targetHeight }
+}
+
 async function readClipboardImage(): Promise<{ buffer: Buffer; extension: string } | null> {
   let items
   try {
@@ -163,15 +259,26 @@ async function readClipboardImage(): Promise<{ buffer: Buffer; extension: string
 }
 
 /** 读取剪贴板图像并落盘；剪贴板里没有图像时明确回报，而不是写空文件。 */
-export async function pasteImage(root: string, dir: string): Promise<LibraryOutcome> {
+export async function pasteImage(
+  root: string,
+  dir: string,
+  options: ImportOptions,
+  onProgress?: (progress: ImportProgress) => void
+): Promise<LibraryOutcome> {
   const image = await readClipboardImage()
   if (!image) return { ok: false, code: 'no-image' }
 
-  const target = join(dir, uniqueName(dir, `paste-${stamp()}.${image.extension}`))
+  onProgress?.({ done: 0, total: 1, current: '剪贴板图像' })
 
   try {
-    await writeFile(target, image.buffer)
-    appLog.info('library', `粘贴图像 ${target}`)
+    if (options.compress) {
+      const compressed = await compressImage(image.buffer, maxUploadBytes())
+      await writeFile(autoName(dir, 'png'), compressed.buffer)
+    } else {
+      await writeFile(autoName(dir, image.extension), image.buffer)
+    }
+    onProgress?.({ done: 1, total: 1, current: '' })
+    appLog.info('library', `粘贴图像到 ${dir}`)
     const outcome = await listingOf(root, dir)
     return outcome.ok ? { ...outcome, added: 1 } : outcome
   } catch (error) {

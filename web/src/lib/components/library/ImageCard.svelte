@@ -4,10 +4,12 @@
 
   let {
     image,
-    onMenu
+    onMenu,
+    onOpen
   }: {
     image: LibraryImage
     onMenu: (event: MouseEvent) => void
+    onOpen: (image: LibraryImage) => void
   } = $props()
 
   let card = $state<HTMLDivElement | null>(null)
@@ -16,8 +18,7 @@
 
   // 预览取 400px：卡片最宽也就两百出头，2x 屏刚好够清晰
   const preview = $derived(mediaUrl(image.path, 400, image.modifiedAt))
-  // 底衬用同一张图的 48px 缩略图直接拉伸铺满：放大后的插值本身就是柔焦，
-  // 不必再挂一层 filter: blur——那会在 GPU 上给每张卡片多开一个渲染层
+  // 底衬用同一张图的 48px 缩略图直接拉伸铺满：放大后的插值本身就是柔焦
   const backdrop = $derived(mediaUrl(image.path, 48, image.modifiedAt))
 
   /**
@@ -51,24 +52,36 @@
     observer.observe(element)
     return () => observer.disconnect()
   })
+
+  /** 首屏内的卡片错峰淡入：视口内本就随机，逐个从透明浮现显得生动而不呆板。 */
+  let enter = $state(false)
+  $effect(() => {
+    if (!visible) return
+    const delay = Math.random() * 420
+    const timer = setTimeout(() => (enter = true), delay)
+    return () => clearTimeout(timer)
+  })
 </script>
 
 <!--
-  图像卡片：原图按比例缩放居中，四周留白用同一张图的模糊放大版填满，
-  这样竖图和横图并排时不会一个留大片死白、一个塞得满满当当。
+  图像卡片：原图按比例缩放居中，四周留白用同一张图的模糊放大版填满。
+  hover 时原图放大到 105%，底衬同步放大，让卡片像轻轻「浮」起来。
 -->
 <div
   bind:this={card}
   data-card="image"
-  role="group"
-  aria-label={image.name}
-  class="group relative aspect-square overflow-hidden rounded-lg border border-line bg-muted/30"
+  role="button"
+  tabindex="0"
+  aria-label={`查看 ${image.name}`}
+  class="group relative aspect-square cursor-pointer overflow-hidden rounded-lg border border-line bg-muted/30 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50"
+  onclick={() => onOpen(image)}
+  onkeydown={(event) => event.key === 'Enter' && onOpen(image)}
   oncontextmenu={onMenu}
 >
   {#if visible}
-    <!-- 直接拉伸缩略图做底衬：拉伸后的插值天然柔化，不必再挂 filter 或 transform 层 -->
+    <!-- 直接拉伸缩略图做底衬：拉伸后的插值天然柔化，不必再挂 filter 层 -->
     <div
-      class="absolute inset-0 bg-cover bg-center opacity-45"
+      class="absolute inset-0 bg-cover bg-center opacity-45 transition-transform duration-300 ease-out group-hover:scale-[1.05]"
       style="background-image: url('{backdrop}')"
       aria-hidden="true"
     ></div>
@@ -78,16 +91,16 @@
       alt={image.name}
       draggable="false"
       decoding="async"
-      class="relative size-full object-contain transition-opacity duration-200"
-      class:opacity-0={!loaded}
+      class="relative size-full object-contain transition-[opacity,transform] duration-300 ease-out group-hover:scale-[1.05]"
+      class:opacity-0={!loaded || !enter}
       onload={() => (loaded = true)}
     />
   {/if}
 
-  <!-- 文件名只在悬停时浮出来，平时让画面自己说话 -->
+  <!-- 文件名常驻底部，悬停时一并淡入深色底衬 -->
   <div
-    class="pointer-events-none absolute inset-x-0 bottom-0 translate-y-1 bg-gradient-to-t from-black/60 via-black/20 to-transparent px-2 pb-1.5 pt-6 opacity-0 transition duration-150 group-hover:translate-y-0 group-hover:opacity-100"
+    class="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/55 via-black/20 to-transparent px-2 pb-1.5 pt-6 transition-opacity duration-200 group-hover:from-black/65"
   >
-    <p class="truncate text-[10.5px] leading-tight text-white/95">{image.name}</p>
+    <p class="truncate text-[10.5px] leading-tight text-white/90">{image.name}</p>
   </div>
 </div>

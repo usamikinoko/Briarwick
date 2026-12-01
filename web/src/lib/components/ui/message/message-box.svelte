@@ -54,7 +54,7 @@
     <div
       class={cn(
         'relative mb-2 overflow-hidden rounded-lg border border-line bg-surface',
-        'shadow-[0_10px_28px_-16px_rgba(0,0,0,0.45)]',
+        'shadow-[0_1px_3px_rgba(0,0,0,0.06),0_4px_12px_-2px_rgba(0,0,0,0.08)]',
         'transition-[opacity,transform] duration-200 ease-out',
         shown ? 'translate-y-0 opacity-100' : 'translate-y-[6px] opacity-0'
       )}

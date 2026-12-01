@@ -27,8 +27,12 @@ export const IPC = {
   libraryRenameImage: 'briarwick:library:rename-image',
   libraryDeleteImage: 'briarwick:library:delete-image',
   libraryCopyImage: 'briarwick:library:copy-image',
+  libraryShowInFolder: 'briarwick:library:show-in-folder',
   libraryUpload: 'briarwick:library:upload',
+  libraryUploadPreview: 'briarwick:library:upload-preview',
   libraryPaste: 'briarwick:library:paste',
+  libraryPastePreview: 'briarwick:library:paste-preview',
+  libraryImportProgress: 'briarwick:library:import-progress',
   libraryPickFolder: 'briarwick:library:pick-folder',
   syncStart: 'briarwick:sync:start',
   syncCancel: 'briarwick:sync:cancel',
@@ -53,6 +57,8 @@ export interface MemorySnapshot {
 export interface ImageConfig {
   /** 图像资源根目录；为空表示尚未配置，此时图库不做任何扫描。 */
   readonly rootDir: string
+  /** 上传/粘贴图像的体积上限（字节）；超过时提示压缩，默认 2MB。 */
+  readonly maxUploadBytes: number
 }
 
 /**
@@ -106,6 +112,8 @@ export interface AppConfig {
 /** 可写回配置文件的部分：只开放设置页能改的字段。 */
 export interface AppConfigPatch {
   readonly imageRoot?: string
+  /** 上传/粘贴图像体积上限（字节）。 */
+  readonly maxUploadBytes?: number
   /** 只带改动过的键，未出现的键保持配置里的原值。 */
   readonly sync?: Partial<CosSyncConfig>
 }
@@ -174,6 +182,34 @@ export type LibraryOutcome =
       readonly added?: number
     }
   | { readonly ok: false; readonly code: LibraryErrorCode; readonly detail?: string }
+
+/** 上传预览：弹出文件选择框后回传候选文件，体积检查由渲染层决定后再导入。 */
+export type UploadPreview =
+  | { readonly canceled: true }
+  | { readonly canceled: false; readonly dir: string; readonly files: readonly UploadCandidate[] }
+
+export interface UploadCandidate {
+  readonly path: string
+  readonly name: string
+  readonly size: number
+}
+
+/** 粘贴预览：读取剪贴板图像，只回传体积，落盘等渲染层定夺。 */
+export type PastePreview =
+  | { readonly ok: false; readonly code: LibraryErrorCode }
+  | { readonly ok: true; readonly size: number }
+
+/** 导入进度：压缩与写入过程中逐张回传。 */
+export interface ImportProgress {
+  readonly done: number
+  readonly total: number
+  readonly current: string
+}
+
+/** 导入选项：压缩时统一转 PNG 并尽量贴近体积阈值。 */
+export interface ImportOptions {
+  readonly compress: boolean
+}
 
 /**
  * 只回报成败的操作结果。
@@ -317,10 +353,22 @@ export interface BriarwickBridge {
     deleteImage(path: string): Promise<LibraryActionResult>
     /** 把图像写入剪贴板，可直接粘贴到其他应用。 */
     copyImage(path: string): Promise<LibraryActionResult>
+    /** 在系统文件管理器中定位到该图像（选中而非打开）。 */
+    showInFolder(path: string): Promise<void>
     /** 选择本地图片并复制到指定目录。 */
     upload(path: string): Promise<LibraryOutcome>
+    /** 弹出文件选择框，回传候选文件供体积检查，不落地。 */
+    uploadPreview(path: string): Promise<UploadPreview>
     /** 读取剪贴板图像并写入指定目录。 */
     paste(path: string): Promise<LibraryOutcome>
+    /** 读取剪贴板图像体积，供体积检查，不落地。 */
+    pastePreview(): Promise<PastePreview>
+    /** 按选项导入上传候选（compress 时压缩转 PNG）。 */
+    importUpload(dir: string, files: readonly UploadCandidate[], options: ImportOptions): Promise<LibraryOutcome>
+    /** 按选项导入剪贴板图像。 */
+    importPaste(dir: string, options: ImportOptions): Promise<LibraryOutcome>
+    /** 订阅导入进度，返回取消订阅函数。 */
+    onImportProgress(listener: (progress: ImportProgress) => void): () => void
     /** 弹出目录选择框，返回选中的绝对路径，取消则返回 null。 */
     pickFolder(): Promise<string | null>
   }

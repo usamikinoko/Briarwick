@@ -13,7 +13,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   name: 'Briarwick',
   version: '0.0.1',
   window: { maximize: true },
-  image: { rootDir: '' },
+  image: { rootDir: '', maxUploadBytes: 2 * 1024 * 1024 },
   sync: {
     endpoint: '',
     region: '',
@@ -76,7 +76,10 @@ function normalize(raw: unknown): AppConfig {
     name: asText(source.name, DEFAULT_CONFIG.name),
     version: asText(source.version, DEFAULT_CONFIG.version),
     window: { maximize: asFlag(window.maximize, DEFAULT_CONFIG.window.maximize) },
-    image: { rootDir: normalizeDirectory(image.rootDir) },
+    image: {
+      rootDir: normalizeDirectory(image.rootDir),
+      maxUploadBytes: asInt(image.maxUploadBytes, DEFAULT_CONFIG.image.maxUploadBytes, 1024, 1024 * 1024 * 1024)
+    },
     sync: {
       endpoint: asText(sync.endpoint, fallback.endpoint),
       region: asText(sync.region, fallback.region),
@@ -168,6 +171,10 @@ export function saveAppConfig(patch: AppConfigPatch): AppConfig {
 
   if (patch.imageRoot !== undefined) {
     document.setIn(['image', 'rootDir'], normalizeDirectory(patch.imageRoot))
+  }
+
+  if (patch.maxUploadBytes !== undefined) {
+    document.setIn(['image', 'maxUploadBytes'], patch.maxUploadBytes)
   }
 
   if (patch.sync) {
