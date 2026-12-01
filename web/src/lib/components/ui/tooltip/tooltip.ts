@@ -20,6 +20,8 @@ const DEFAULT_DELAY_MS = 320
 const VIEWPORT_GAP = 8
 /** 标题栏占掉的那一条不算可用空间：气泡压在上面会盖住窗口按钮。 */
 const SAFE_TOP = 36
+/** 箭头离气泡两端的最近距离，太贴边会变成一个孤零零的小三角。 */
+const ARROW_INSET = 10
 
 let bubble: HTMLDivElement | null = null
 let visible = false
@@ -65,15 +67,21 @@ function place(node: HTMLElement, options: TooltipOptions): void {
   const placement = resolvePlacement(rect, size.height, options.placement ?? 'auto')
   element.dataset.placement = placement
 
-  const half = size.width / 2
-  const lowest = VIEWPORT_GAP + half
-  const highest = window.innerWidth - VIEWPORT_GAP - half
-  const centerX = Math.min(Math.max(rect.left + rect.width / 2, lowest), highest)
+  // 气泡以控件中心为基准摆放，贴到视口边缘时整体内收
+  const center = rect.left + rect.width / 2
+  const left = Math.min(
+    Math.max(center - size.width / 2, VIEWPORT_GAP),
+    window.innerWidth - VIEWPORT_GAP - size.width
+  )
+
+  // 箭头单独再算一次：气泡被内收后，箭头仍要指回控件中心，而不是跟着偏
+  const arrow = Math.min(Math.max(center - left, ARROW_INSET), size.width - ARROW_INSET)
+  element.style.setProperty('--tip-arrow-x', `${Math.round(arrow)}px`)
 
   const top =
     placement === 'bottom' ? rect.bottom + VIEWPORT_GAP : rect.top - size.height - VIEWPORT_GAP
 
-  element.style.left = `${Math.round(centerX)}px`
+  element.style.left = `${Math.round(left)}px`
   element.style.top = `${Math.round(Math.max(top, SAFE_TOP))}px`
   element.style.visibility = ''
 }

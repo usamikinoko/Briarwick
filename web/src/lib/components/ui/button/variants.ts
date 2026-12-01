@@ -15,7 +15,8 @@ export const buttonVariants = tv({
         'data-[state=open]:bg-foreground/5 data-[state=open]:text-foreground'
       ],
       outline: 'border border-line text-foreground hover:border-line-strong hover:bg-foreground/5',
-      solid: 'bg-primary text-primary-foreground hover:bg-primary/90'
+      solid: 'bg-primary text-primary-foreground hover:bg-primary/90',
+      destructive: 'bg-destructive text-destructive-foreground hover:bg-destructive/90'
     },
     size: {
       sm: 'h-7 gap-1 px-2',

@@ -2,7 +2,13 @@
   import type { LibraryImage } from '@ipc/contract'
   import { mediaUrl } from '$lib/utils/media'
 
-  let { image }: { image: LibraryImage } = $props()
+  let {
+    image,
+    onMenu
+  }: {
+    image: LibraryImage
+    onMenu: (event: MouseEvent) => void
+  } = $props()
 
   let card = $state<HTMLDivElement | null>(null)
   let visible = $state(false)
@@ -53,7 +59,11 @@
 -->
 <div
   bind:this={card}
+  data-card="image"
+  role="group"
+  aria-label={image.name}
   class="group relative aspect-square overflow-hidden rounded-lg border border-line bg-muted/30"
+  oncontextmenu={onMenu}
 >
   {#if visible}
     <!-- 直接拉伸缩略图做底衬：拉伸后的插值天然柔化，不必再挂 filter 或 transform 层 -->

@@ -1,24 +1,39 @@
 import type {
+  LibraryActionResult,
   LibraryErrorCode,
   LibraryFolder,
   LibraryImage,
   LibraryListing,
-  LibraryOutcome
+  LibraryOutcome,
+  LibrarySort
 } from '@ipc/contract'
 import { bridge } from '$lib/bridge'
 import { appConfig } from '$lib/stores/app-config.svelte'
 import { rememberUsage, usage } from '$lib/stores/usage.svelte'
 
 export type LibraryPhase = 'idle' | 'loading' | 'ready' | 'error'
-export type SortMode = 'name' | 'time'
+export type { LibrarySort }
 
 const NOTICE_MS = 2600
+
+/** 卡片尺寸五档，取「最小列宽」而不是固定宽度，栅格仍然自适应。 */
+const CARD_STEPS = [104, 124, 148, 178, 216] as const
+
+const SORT_ORDER: readonly LibrarySort[] = ['name-asc', 'name-desc', 'count-asc', 'count-desc']
+
+const SORT_LABELS: Record<LibrarySort, string> = {
+  'name-asc': '按名称正序',
+  'name-desc': '按名称逆序',
+  'count-asc': '按数量正序',
+  'count-desc': '按数量逆序'
+}
 
 let root = $state('')
 let listing = $state<LibraryListing | null>(null)
 let phase = $state<LibraryPhase>('idle')
 let reason = $state<LibraryErrorCode | null>(null)
-let sort = $state<SortMode>('name')
+let sort = $state<LibrarySort>('name-asc')
+let cardSize = $state(2)
 let treeOpen = $state(true)
 let busy = $state(false)
 let notice = $state('')
@@ -49,9 +64,9 @@ function failureText(code: LibraryErrorCode): string {
     case 'outside-root':
       return '目录不在图像资源目录内'
     case 'invalid-name':
-      return '目录名不能为空，也不能包含 \\ / : * ? " < > |'
+      return '名称不能为空，也不能包含 \\ / : * ? " < > |'
     case 'exists':
-      return '同名目录已经存在'
+      return '同名项目已经存在'
     case 'no-image':
       return '剪贴板里没有图像'
     default:
@@ -63,13 +78,27 @@ function byName(left: { name: string }, right: { name: string }): number {
   return left.name.localeCompare(right.name, 'zh-Hans-CN', { numeric: true, sensitivity: 'base' })
 }
 
-/** 目录没有修改时间可用，按时间排序时保持名称顺序即可。 */
-function sortedFolders(items: readonly LibraryFolder[], mode: SortMode): LibraryFolder[] {
-  return mode === 'name' ? [...items].sort(byName) : [...items]
+/** 目录按名称或按目录内的图像总数排，同值时回落到名称，顺序才稳定。 */
+function folderComparator(mode: LibrarySort): (left: LibraryFolder, right: LibraryFolder) => number {
+  switch (mode) {
+    case 'name-desc':
+      return (left, right) => byName(right, left)
+    case 'count-asc':
+      return (left, right) => left.imageCount - right.imageCount || byName(left, right)
+    case 'count-desc':
+      return (left, right) => right.imageCount - left.imageCount || byName(left, right)
+    default:
+      return byName
+  }
 }
 
-function sortedImages(items: readonly LibraryImage[], mode: SortMode): LibraryImage[] {
-  return [...items].sort(mode === 'name' ? byName : (left, right) => right.modifiedAt - left.modifiedAt)
+/** 图像没有「子文件数」这个维度，只跟着正逆方向走。 */
+function imageComparator(mode: LibrarySort): (left: LibraryImage, right: LibraryImage) => number {
+  return mode.endsWith('desc') ? (left, right) => byName(right, left) : byName
+}
+
+function sortedFolders(items: readonly LibraryFolder[], mode: LibrarySort): LibraryFolder[] {
+  return [...items].sort(folderComparator(mode))
 }
 
 /** 分隔符跟随根目录：Windows 下取反斜杠，其余平台按原样。 */
@@ -79,6 +108,34 @@ function separatorOf(path: string): string {
 
 function joinPath(base: string, name: string): string {
   return `${base.replace(/[\\/]+$/, '')}${separatorOf(base)}${name}`
+}
+
+function parentOf(path: string): string {
+  const normalized = path.replace(/[\\/]+$/, '')
+  const index = Math.max(normalized.lastIndexOf('\\'), normalized.lastIndexOf('/'))
+  return index > 0 ? normalized.slice(0, index) : normalized
+}
+
+function nameOf(path: string): string {
+  const normalized = path.replace(/[\\/]+$/, '')
+  const index = Math.max(normalized.lastIndexOf('\\'), normalized.lastIndexOf('/'))
+  return index >= 0 ? normalized.slice(index + 1) : normalized
+}
+
+const lowered = (path: string): string => path.replace(/[\\/]+$/, '').toLowerCase()
+
+/** path 是否就是 base 或位于 base 之下：改目录名后要据此决定去哪。 */
+function isUnder(path: string, base: string): boolean {
+  if (!path || !base) return false
+  const current = lowered(path)
+  const parent = lowered(base)
+  return current === parent || current.startsWith(`${parent}${separatorOf(base)}`)
+}
+
+/** 把 path 的 base 前缀换成 next，用于重命名/移动后仍停在同一层。 */
+function rewritePath(path: string, base: string, next: string): string {
+  const tail = path.slice(base.replace(/[\\/]+$/, '').length)
+  return `${next}${tail}`
 }
 
 function relativeNames(base: string, target: string): string[] {
@@ -142,6 +199,42 @@ async function reveal(path: string): Promise<void> {
   expanded = { ...expanded, [path]: expanded[path] ?? false }
 }
 
+/** 所有处于展开状态的节点，结构变动后要按这份清单重新取一遍。 */
+function openPaths(): string[] {
+  return Object.keys(expanded).filter((path) => expanded[path])
+}
+
+/**
+ * 目录结构变动后的收尾。
+ *
+ * 改名、删除、移动会让一大片路径失效，与其逐个猜哪几个缓存脏了，
+ * 不如把树缓存整个丢掉，再按当前展开状态重取一遍。
+ */
+async function syncTree(target: string): Promise<void> {
+  const before = openPaths()
+  children = {}
+  expanded = {}
+
+  const outcome = await load(target)
+  // 目标目录已经不在了（比如刚把它删掉），退回根目录而不是停在错误页
+  if (!outcome || !outcome.ok) await load(root)
+
+  const resolved = listing?.path ?? root
+  rememberUsage({ imageDir: resolved })
+  await reveal(resolved)
+
+  // 原来摊开的那些分支保持摊开：改一个名字不该让整棵树缩回去
+  if (before.length > 0) {
+    const next = { ...expanded }
+    before.forEach((path) => {
+      next[path] = true
+    })
+    expanded = next
+  }
+
+  await Promise.all([...new Set([root, ...before, resolved])].map(loadChildren))
+}
+
 export const library = {
   get root(): string {
     return root
@@ -158,8 +251,21 @@ export const library = {
   get reason(): LibraryErrorCode | null {
     return reason
   },
-  get sort(): SortMode {
+  get sort(): LibrarySort {
     return sort
+  },
+  get sortLabel(): string {
+    return SORT_LABELS[sort]
+  },
+  get cardSize(): number {
+    return cardSize
+  },
+  /** 当前档位对应的最小列宽，交给栅格的 minmax 用。 */
+  get gridMin(): number {
+    return CARD_STEPS[cardSize] ?? CARD_STEPS[2]
+  },
+  get cardSizeLabel(): string {
+    return `卡片尺寸 ${cardSize + 1}/${CARD_STEPS.length}`
   },
   get treeOpen(): boolean {
     return treeOpen
@@ -176,6 +282,10 @@ export const library = {
   get expanded(): Record<string, boolean> {
     return expanded
   },
+  /** 根节点一层始终可见，不算「展开状态」，否则按钮一进来就显示「收起全部」。 */
+  get anyExpanded(): boolean {
+    return Object.entries(expanded).some(([path, open]) => open && path !== root)
+  },
   get currentPath(): string {
     return listing?.path ?? ''
   },
@@ -183,10 +293,14 @@ export const library = {
     return sortedFolders(listing?.folders ?? [], sort)
   },
   get images(): LibraryImage[] {
-    return sortedImages(listing?.images ?? [], sort)
+    return [...(listing?.images ?? [])].sort(imageComparator(sort))
   },
   get isEmpty(): boolean {
     return phase === 'ready' && (listing?.folders.length ?? 0) === 0 && (listing?.images.length ?? 0) === 0
+  },
+  /** 树节点同样按当前方式排列，否则切了排序只有右半边在变。 */
+  childrenOf(path: string): LibraryFolder[] {
+    return sortedFolders(children[path] ?? [], sort)
   },
   /** 面包屑：根目录固定第一段，其后按层级逐段可点。 */
   get crumbs(): { name: string; path: string }[] {
@@ -208,6 +322,8 @@ export async function openLibrary(): Promise<void> {
   root = configured
   children = {}
   expanded = {}
+  sort = usage.sort
+  cardSize = usage.cardSize
 
   if (!configured) {
     listing = null
@@ -267,20 +383,108 @@ function applyOutcome(outcome: LibraryOutcome, success: string): boolean {
   return true
 }
 
-/** 新建目录；返回是否成功，页面据此关闭输入框。 */
-export async function createFolder(name: string): Promise<boolean> {
-  if (!listing) return false
-
+/** 让写操作统一走一遍忙碌标记与异常兜底。 */
+async function perform<T extends LibraryActionResult>(
+  run: () => Promise<T>
+): Promise<T | null> {
   busy = true
   try {
-    const outcome = await bridge.library.createFolder(listing.path, name)
-    return applyOutcome(outcome, '已新建目录')
+    const result = await run()
+    if (!result.ok) flash(failureText(result.code))
+    return result
   } catch {
     flash(failureText('failed'))
-    return false
+    return null
   } finally {
     busy = false
   }
+}
+
+/** 在指定目录下新建子目录；成功返回新目录路径，方便调用方自动展开。 */
+export async function createFolderIn(dir: string, name: string): Promise<string | null> {
+  let created: string | null = null
+
+  busy = true
+  try {
+    const outcome = await bridge.library.createFolder(dir, name)
+    if (!outcome.ok) {
+      flash(failureText(outcome.code))
+      return null
+    }
+
+    // 只改了某一个目录，不必整棵树重读：把那一层的缓存换成新列表即可
+    created = joinPath(dir, name.trim())
+    if (lowered(dir) === lowered(listing?.path ?? '')) {
+      listing = outcome.listing
+      phase = 'ready'
+      reason = null
+    }
+    children = { ...children, [dir]: outcome.listing.folders }
+    flash('已新建目录')
+    return created
+  } catch {
+    flash(failureText('failed'))
+    return null
+  } finally {
+    busy = false
+  }
+}
+
+export async function renameFolder(path: string, name: string): Promise<boolean> {
+  const result = await perform(() => bridge.library.renameFolder(path, name))
+  if (!result?.ok) return false
+
+  const next = joinPath(parentOf(path), name.trim())
+  const target = isUnder(listing?.path ?? '', path) ? rewritePath(listing?.path ?? '', path, next) : (listing?.path ?? root)
+  await syncTree(target)
+  flash('已重命名')
+  return true
+}
+
+export async function deleteFolder(path: string): Promise<boolean> {
+  const result = await perform(() => bridge.library.deleteFolder(path))
+  if (!result?.ok) return false
+
+  const target = isUnder(listing?.path ?? '', path) ? parentOf(path) : (listing?.path ?? root)
+  await syncTree(target)
+  flash('已移到回收站')
+  return true
+}
+
+export async function moveFolder(source: string, targetDir: string): Promise<boolean> {
+  const result = await perform(() => bridge.library.moveFolder(source, targetDir))
+  if (!result?.ok) return false
+
+  const next = joinPath(targetDir, nameOf(source))
+  const target = isUnder(listing?.path ?? '', source)
+    ? rewritePath(listing?.path ?? '', source, next)
+    : (listing?.path ?? root)
+  await syncTree(target)
+  flash('已移动')
+  return true
+}
+
+export async function renameImage(path: string, name: string): Promise<boolean> {
+  const result = await perform(() => bridge.library.renameImage(path, name))
+  if (!result?.ok) return false
+
+  await syncTree(listing?.path ?? root)
+  flash('已重命名')
+  return true
+}
+
+export async function deleteImage(path: string): Promise<boolean> {
+  const result = await perform(() => bridge.library.deleteImage(path))
+  if (!result?.ok) return false
+
+  await syncTree(listing?.path ?? root)
+  flash('已移到回收站')
+  return true
+}
+
+export async function copyImage(path: string): Promise<void> {
+  const result = await perform(() => bridge.library.copyImage(path))
+  if (result?.ok) flash('已复制到剪贴板')
 }
 
 /** 选图后复制进当前目录；用户取消选择不提示，静默返回。 */
@@ -312,12 +516,52 @@ export async function pasteImage(): Promise<void> {
   }
 }
 
-export function toggleSort(): void {
-  sort = sort === 'name' ? 'time' : 'name'
+/** 名称正序 → 名称逆序 → 数量正序 → 数量逆序，循环切换。 */
+export function cycleSort(): void {
+  const index = SORT_ORDER.indexOf(sort)
+  sort = SORT_ORDER[(index + 1) % SORT_ORDER.length]
+  rememberUsage({ sort })
+}
+
+export function cycleCardSize(): void {
+  cardSize = (cardSize + 1) % CARD_STEPS.length
+  rememberUsage({ cardSize })
 }
 
 export function toggleTree(): void {
   treeOpen = !treeOpen
+}
+
+/** 一次性展开所有含子目录的节点：逐层读，已经缓存过的直接跳过。 */
+export async function expandAll(): Promise<void> {
+  if (!root) return
+
+  const next: Record<string, boolean> = {}
+  const queue: string[] = [root]
+
+  while (queue.length > 0) {
+    const dir = queue.shift() as string
+    next[dir] = true
+    if (!children[dir]) await loadChildren(dir)
+    for (const folder of children[dir] ?? []) {
+      if (folder.folderCount > 0) queue.push(folder.path)
+    }
+  }
+
+  expanded = next
+}
+
+export function collapseAll(): void {
+  expanded = {}
+}
+
+/** 顶端那个按钮一次管全树：有任何一层展开就收，全收着就展开。 */
+export async function toggleExpandAll(): Promise<void> {
+  if (library.anyExpanded) {
+    collapseAll()
+    return
+  }
+  await expandAll()
 }
 
 /** 展开或收起树节点，首次展开时按需拉取子目录。 */

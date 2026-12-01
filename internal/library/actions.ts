@@ -1,14 +1,30 @@
 import { existsSync } from 'node:fs'
-import { copyFile, mkdir, writeFile } from 'node:fs/promises'
-import { basename, extname, join } from 'node:path'
-import { clipboard } from 'electron'
-import type { LibraryOutcome } from '@ipc/contract'
+import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { basename, dirname, extname, join, sep } from 'node:path'
+import { ClipboardItem, clipboard, shell } from 'electron'
+import type { LibraryActionResult, LibraryErrorCode, LibraryOutcome } from '@ipc/contract'
 import { appLog, describeError } from '../logging/logger'
 import { isImageName, invalidateCountCache, readListing } from './listing'
 
 /** Windows 文件名里不允许出现的字符，另外排除首尾空白与保留名形式。 */
 const ILLEGAL_NAME = /[\\/:*?"<>|]/
 const NAME_LIMIT = 64
+
+/** 名称不合规时给出对应原因，合规返回 null。 */
+function nameProblem(name: string): LibraryErrorCode | null {
+  if (!name || name === '.' || name === '..' || name.length > NAME_LIMIT) return 'invalid-name'
+  if (ILLEGAL_NAME.test(name)) return 'invalid-name'
+  return null
+}
+
+/** 目录与文件的名称都按同一套规则清洗，免得两处判定慢慢跑偏。 */
+function cleanName(raw: unknown): string {
+  return typeof raw === 'string' ? raw.trim() : ''
+}
+
+function fail(code: LibraryErrorCode, detail?: string): LibraryActionResult {
+  return detail ? { ok: false, code, detail } : { ok: false, code }
+}
 
 function pad(value: number): string {
   return String(value).padStart(2, '0')
@@ -49,11 +65,10 @@ async function listingOf(root: string, dir: string): Promise<LibraryOutcome> {
 
 /** 新建子目录；名称先过一遍校验，避免在磁盘上造出打不开的路径。 */
 export async function createFolder(root: string, dir: string, rawName: string): Promise<LibraryOutcome> {
-  const name = typeof rawName === 'string' ? rawName.trim() : ''
+  const name = cleanName(rawName)
+  const problem = nameProblem(name)
 
-  if (!name || name === '.' || name === '..' || name.length > NAME_LIMIT || ILLEGAL_NAME.test(name)) {
-    return { ok: false, code: 'invalid-name' }
-  }
+  if (problem) return { ok: false, code: problem }
 
   const target = join(dir, name)
   if (existsSync(target)) return { ok: false, code: 'exists' }
@@ -162,5 +177,149 @@ export async function pasteImage(root: string, dir: string): Promise<LibraryOutc
   } catch (error) {
     appLog.warn('library', `粘贴图像失败：${describeError(error)}`)
     return { ok: false, code: 'failed', detail: describeError(error) }
+  }
+}
+
+/** 重命名目录：只改名字，位置不动，同层重名直接拒绝。 */
+export async function renameFolder(dir: string, rawName: string): Promise<LibraryActionResult> {
+  const name = cleanName(rawName)
+  const problem = nameProblem(name)
+  if (problem) return fail(problem)
+
+  const parent = dirname(dir)
+  const target = join(parent, name)
+  if (target.toLowerCase() === dir.toLowerCase()) return { ok: true }
+  if (existsSync(target)) return fail('exists')
+
+  try {
+    await rename(dir, target)
+    invalidateCountCache()
+    appLog.info('library', `重命名目录 ${dir} -> ${target}`)
+    return { ok: true }
+  } catch (error) {
+    appLog.warn('library', `重命名目录失败 ${dir}：${describeError(error)}`)
+    return fail('failed', describeError(error))
+  }
+}
+
+/**
+ * 删除目录。
+ *
+ * 走系统回收站而不是直接抹掉：图库是用户的素材，误删一次可能就是几十分钟的
+ * 重下，回收站是这类操作唯一合理的兜底。
+ */
+export async function deleteFolder(dir: string): Promise<LibraryActionResult> {
+  try {
+    await shell.trashItem(dir)
+    invalidateCountCache()
+    appLog.info('library', `目录已移入回收站 ${dir}`)
+    return { ok: true }
+  } catch (error) {
+    appLog.warn('library', `删除目录失败 ${dir}：${describeError(error)}`)
+    return fail('failed', describeError(error))
+  }
+}
+
+/** 判断 child 是否与 parent 相同或位于其下，用于挡掉「移进自己」这类环。 */
+function isInside(parent: string, child: string): boolean {
+  const normalize = (path: string): string => path.replace(/[\\/]+$/, '').toLowerCase()
+  const normalizedParent = normalize(parent)
+  const normalizedChild = normalize(child)
+  return (
+    normalizedChild === normalizedParent ||
+    normalizedChild.startsWith(`${normalizedParent}${sep}`)
+  )
+}
+
+/** 把一个目录移到另一个目录下，成为它的子目录。 */
+export async function moveFolder(source: string, targetDir: string): Promise<LibraryActionResult> {
+  const parent = dirname(source)
+  if (parent.toLowerCase() === targetDir.toLowerCase()) return { ok: true }
+  // 目标落在源内部时，搬完源就没了，直接拒绝
+  if (isInside(source, targetDir)) return fail('invalid-name')
+
+  const name = basename(source)
+  const destination = join(targetDir, name)
+  if (existsSync(destination)) return fail('exists')
+
+  try {
+    await rename(source, destination)
+    invalidateCountCache()
+    appLog.info('library', `移动目录 ${source} -> ${destination}`)
+    return { ok: true }
+  } catch (error) {
+    appLog.warn('library', `移动目录失败 ${source}：${describeError(error)}`)
+    return fail('failed', describeError(error))
+  }
+}
+
+/** 重命名图像；用户没写扩展名时沿用原来的，免得文件失去关联。 */
+export async function renameImage(file: string, rawName: string): Promise<LibraryActionResult> {
+  const input = cleanName(rawName)
+  if (!input) return fail('invalid-name')
+
+  const original = extname(file)
+  const name = extname(input) ? input : `${input}${original}`
+  const problem = nameProblem(name)
+  if (problem) return fail(problem)
+
+  const target = join(dirname(file), name)
+  if (target.toLowerCase() === file.toLowerCase()) return { ok: true }
+  if (existsSync(target)) return fail('exists')
+
+  try {
+    await rename(file, target)
+    invalidateCountCache()
+    appLog.info('library', `重命名图像 ${file} -> ${target}`)
+    return { ok: true }
+  } catch (error) {
+    appLog.warn('library', `重命名图像失败 ${file}：${describeError(error)}`)
+    return fail('failed', describeError(error))
+  }
+}
+
+/** 删除图像，同样进回收站。 */
+export async function deleteImage(file: string): Promise<LibraryActionResult> {
+  try {
+    await shell.trashItem(file)
+    invalidateCountCache()
+    appLog.info('library', `图像已移入回收站 ${file}`)
+    return { ok: true }
+  } catch (error) {
+    appLog.warn('library', `删除图像失败 ${file}：${describeError(error)}`)
+    return fail('failed', describeError(error))
+  }
+}
+
+/** 扩展名到剪贴板 MIME 的映射，写进去的是原始字节，不重新编码。 */
+const IMAGE_MIMES: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.bmp': 'image/bmp',
+  '.avif': 'image/avif'
+}
+
+/**
+ * 把图像放进剪贴板。
+ *
+ * Electron 45 的剪贴板改成了 ClipboardItem + Blob：直接把文件字节包成 Blob
+ * 写入，不经过 nativeImage 解码，大图也不会在内存里翻倍。
+ */
+export async function copyImage(file: string): Promise<LibraryActionResult> {
+  const mime = IMAGE_MIMES[extname(file).toLowerCase()]
+  if (!mime) return fail('failed', 'unsupported')
+
+  try {
+    const buffer = await readFile(file)
+    const blob = new Blob([buffer], { type: mime })
+    await clipboard.write([new ClipboardItem({ [mime]: blob })])
+    appLog.info('library', `已复制图像到剪贴板 ${file}`)
+    return { ok: true }
+  } catch (error) {
+    appLog.warn('library', `复制图像失败 ${file}：${describeError(error)}`)
+    return fail('failed', describeError(error))
   }
 }

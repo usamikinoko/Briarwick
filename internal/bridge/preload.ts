@@ -5,6 +5,7 @@ import {
   type AppConfigPatch,
   type BriarwickBridge,
   type ChangelogDay,
+  type LibraryActionResult,
   type LibraryOutcome,
   type LogEntry,
   type MemorySnapshot,
@@ -55,6 +56,18 @@ const bridge: BriarwickBridge = {
     listing: (path) => ipcRenderer.invoke(IPC.libraryListing, path) as Promise<LibraryOutcome>,
     createFolder: (path, name) =>
       ipcRenderer.invoke(IPC.libraryCreateFolder, path, name) as Promise<LibraryOutcome>,
+    renameFolder: (path, name) =>
+      ipcRenderer.invoke(IPC.libraryRenameFolder, path, name) as Promise<LibraryActionResult>,
+    deleteFolder: (path) =>
+      ipcRenderer.invoke(IPC.libraryDeleteFolder, path) as Promise<LibraryActionResult>,
+    moveFolder: (path, targetDir) =>
+      ipcRenderer.invoke(IPC.libraryMoveFolder, path, targetDir) as Promise<LibraryActionResult>,
+    renameImage: (path, name) =>
+      ipcRenderer.invoke(IPC.libraryRenameImage, path, name) as Promise<LibraryActionResult>,
+    deleteImage: (path) =>
+      ipcRenderer.invoke(IPC.libraryDeleteImage, path) as Promise<LibraryActionResult>,
+    copyImage: (path) =>
+      ipcRenderer.invoke(IPC.libraryCopyImage, path) as Promise<LibraryActionResult>,
     upload: (path) => ipcRenderer.invoke(IPC.libraryUpload, path) as Promise<LibraryOutcome>,
     paste: (path) => ipcRenderer.invoke(IPC.libraryPaste, path) as Promise<LibraryOutcome>,
     pickFolder: () => ipcRenderer.invoke(IPC.libraryPickFolder) as Promise<string | null>

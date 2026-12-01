@@ -73,7 +73,13 @@ export function createMockBridge(): BriarwickBridge {
 
   let state: WindowState = { fullscreen: false }
   let config: AppConfig = PREVIEW_CONFIG
-  let usage: UsageState = { page: 'workspace', sidebarCollapsed: false, imageDir: '' }
+  let usage: UsageState = {
+    page: 'workspace',
+    sidebarCollapsed: false,
+    imageDir: '',
+    cardSize: 2,
+    sort: 'name-asc'
+  }
   let simulatedBytes = BASELINE_BYTES
   let logSeq = logEntries.length
   let logTimer: ReturnType<typeof setInterval> | null = null
@@ -141,8 +147,15 @@ export function createMockBridge(): BriarwickBridge {
       }
     },
     library: {
+      // 浏览器预览没有文件系统，写操作一律回报成功即可，界面流程仍能走通
       listing: async () => emptyLibrary,
       createFolder: async () => emptyLibrary,
+      renameFolder: async () => ({ ok: true }),
+      deleteFolder: async () => ({ ok: true }),
+      moveFolder: async () => ({ ok: true }),
+      renameImage: async () => ({ ok: true }),
+      deleteImage: async () => ({ ok: true }),
+      copyImage: async () => ({ ok: true }),
       upload: async () => emptyLibrary,
       paste: async () => emptyLibrary,
       pickFolder: async () => null

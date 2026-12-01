@@ -74,7 +74,15 @@
     </p>
 
     <div class="flex items-center gap-2">
-      <Button variant="ghost" size="md" disabled={!dirty} onclick={cancelDraft}>取消</Button>
+      <Button
+        variant="outline"
+        size="md"
+        class="min-w-[68px]"
+        disabled={!dirty}
+        onclick={cancelDraft}
+      >
+        取消
+      </Button>
       <Button
         variant="solid"
         size="md"

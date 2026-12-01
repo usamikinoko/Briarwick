@@ -1,4 +1,4 @@
-import type { UsageState } from '@ipc/contract'
+import type { LibrarySort, UsageState } from '@ipc/contract'
 import { bridge } from '$lib/bridge'
 
 /**
@@ -7,7 +7,13 @@ import { bridge } from '$lib/bridge'
  * 与 config.yaml 分家：这里是「这台机器上的使用现场」，由主进程写到
  * userData，不进版本库，也不该出现在用户手写的配置里。
  */
-const FALLBACK: UsageState = { page: 'workspace', sidebarCollapsed: false, imageDir: '' }
+const FALLBACK: UsageState = {
+  page: 'workspace',
+  sidebarCollapsed: false,
+  imageDir: '',
+  cardSize: 2,
+  sort: 'name-asc'
+}
 
 let state = $state<UsageState>(FALLBACK)
 
@@ -20,6 +26,12 @@ export const usage = {
   },
   get imageDir(): string {
     return state.imageDir
+  },
+  get cardSize(): number {
+    return state.cardSize
+  },
+  get sort(): LibrarySort {
+    return state.sort
   }
 }
 
@@ -39,6 +51,8 @@ export function rememberUsage(patch: Partial<UsageState>): void {
   bridge.usage.save({
     page: state.page,
     sidebarCollapsed: state.sidebarCollapsed,
-    imageDir: state.imageDir
+    imageDir: state.imageDir,
+    cardSize: state.cardSize,
+    sort: state.sort
   })
 }

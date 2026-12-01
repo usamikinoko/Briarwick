@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { app } from 'electron'
-import type { UsageState } from '@ipc/contract'
+import type { LibrarySort, UsageState } from '@ipc/contract'
 import { appLog, describeError } from '../logging/logger'
 import { normalizeDirectory } from '../config/config'
 
@@ -18,7 +18,22 @@ const PAGE_LIMIT = 40
 const DEFAULT_STATE: UsageState = {
   page: 'workspace',
   sidebarCollapsed: false,
-  imageDir: ''
+  imageDir: '',
+  cardSize: 2,
+  sort: 'name-asc'
+}
+
+/** 尺寸档位只有五档，越界一律夹回范围；排列方式不认识就按名称正序。 */
+const CARD_SIZES = 5
+const SORTS: readonly LibrarySort[] = ['name-asc', 'name-desc', 'count-asc', 'count-desc']
+
+function asCardSize(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_STATE.cardSize
+  return Math.min(Math.max(Math.round(value), 0), CARD_SIZES - 1)
+}
+
+function asSort(value: unknown): LibrarySort {
+  return SORTS.includes(value as LibrarySort) ? (value as LibrarySort) : DEFAULT_STATE.sort
 }
 
 let current: UsageState | null = null
@@ -37,7 +52,9 @@ function normalize(raw: unknown): UsageState {
   return {
     page: page || DEFAULT_STATE.page,
     sidebarCollapsed: typeof source.sidebarCollapsed === 'boolean' ? source.sidebarCollapsed : false,
-    imageDir: normalizeDirectory(source.imageDir)
+    imageDir: normalizeDirectory(source.imageDir),
+    cardSize: asCardSize(source.cardSize),
+    sort: asSort(source.sort)
   }
 }
 

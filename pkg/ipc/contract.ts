@@ -21,6 +21,12 @@ export const IPC = {
   usageSave: 'briarwick:usage:save',
   libraryListing: 'briarwick:library:listing',
   libraryCreateFolder: 'briarwick:library:create-folder',
+  libraryRenameFolder: 'briarwick:library:rename-folder',
+  libraryDeleteFolder: 'briarwick:library:delete-folder',
+  libraryMoveFolder: 'briarwick:library:move-folder',
+  libraryRenameImage: 'briarwick:library:rename-image',
+  libraryDeleteImage: 'briarwick:library:delete-image',
+  libraryCopyImage: 'briarwick:library:copy-image',
   libraryUpload: 'briarwick:library:upload',
   libraryPaste: 'briarwick:library:paste',
   libraryPickFolder: 'briarwick:library:pick-folder',
@@ -76,7 +82,14 @@ export interface UsageState {
   readonly sidebarCollapsed: boolean
   /** 图像管理里最后停留的目录；为空表示回到根目录。 */
   readonly imageDir: string
+  /** 图库卡片的尺寸档位，0 最小、4 最大。 */
+  readonly cardSize: number
+  /** 图库的排列方式，下次进来沿用。 */
+  readonly sort: LibrarySort
 }
+
+/** 图库排列方式：按名称或按目录内图像总数，各分正逆两向。 */
+export type LibrarySort = 'name-asc' | 'name-desc' | 'count-asc' | 'count-desc'
 
 /** 文件树里的一个目录节点。imageCount 为含子目录在内的图像总数。 */
 export interface LibraryFolder {
@@ -120,6 +133,16 @@ export type LibraryOutcome =
       /** 本次写入的图像数量，上传与粘贴用来提示结果。 */
       readonly added?: number
     }
+  | { readonly ok: false; readonly code: LibraryErrorCode; readonly detail?: string }
+
+/**
+ * 只回报成败的操作结果。
+ *
+ * 重命名、删除、移动这类动作改动的是目录结构本身，渲染层拿旧路径也拼不出
+ * 新的视图，与其回一份可能已经过期的列表，不如让它统一重读一次。
+ */
+export type LibraryActionResult =
+  | { readonly ok: true }
   | { readonly ok: false; readonly code: LibraryErrorCode; readonly detail?: string }
 
 /** 开发日志中的一条记录。 */
@@ -195,6 +218,18 @@ export interface BriarwickBridge {
     listing(path: string): Promise<LibraryOutcome>
     /** 在指定目录下新建子目录。 */
     createFolder(path: string, name: string): Promise<LibraryOutcome>
+    /** 重命名目录，新名字不能与同级重名。 */
+    renameFolder(path: string, name: string): Promise<LibraryActionResult>
+    /** 把目录连同内容移入系统回收站。 */
+    deleteFolder(path: string): Promise<LibraryActionResult>
+    /** 把目录移动到另一个目录下，成为它的子目录。 */
+    moveFolder(path: string, targetDir: string): Promise<LibraryActionResult>
+    /** 重命名图像文件，省略扩展名时保留原扩展名。 */
+    renameImage(path: string, name: string): Promise<LibraryActionResult>
+    /** 把图像文件移入系统回收站。 */
+    deleteImage(path: string): Promise<LibraryActionResult>
+    /** 把图像写入剪贴板，可直接粘贴到其他应用。 */
+    copyImage(path: string): Promise<LibraryActionResult>
     /** 选择本地图片并复制到指定目录。 */
     upload(path: string): Promise<LibraryOutcome>
     /** 读取剪贴板图像并写入指定目录。 */
